@@ -4,8 +4,10 @@
 Splash and the OTA/resize lockup use the same centered fit, 97.5% of
 the canvas, which is 30% larger than the previous 75% fit. A switch
 does not jump. Sources stay the GIFs in branding/; this script
-never writes those files. `splash.rgb565` is slime frame 0;
-`splash.anim` is every slime frame. Stars go to `progress.*`.
+never writes those files. `splash.rgb565` is splash-loop frame 0;
+`splash.anim` is every splash-loop frame. The progress loop goes to
+`progress.*`. The JimmyOS ice loops win over the Zlyme slime/stars
+loops when both are present.
 Charging is a mid-loop still from the stars GIF; NextUI background
 is a mid-loop still from slime. README uses zlyme_slime_loop.gif.
 Keep every unique frame. ZLYA delay is 33 ms (30 FPS).
@@ -35,11 +37,15 @@ BLACK_CUTOFF = 24
 ANIM_FRAMES = 10000
 ZLYA_DELAY_MS = 33
 LOOP_NAMES = (
+    "jimmyos_ice_loop.gif",
     "zlyme_slime_loop.gif",
     "zlyme_slime_loop.png",
     "zlyme_slime_loop.webp",
 )
-STARS_NAME = "zlyme_stars_loop.gif"
+PROGRESS_NAMES = (
+    "jimmyos_ice_progress_loop.gif",
+    "zlyme_stars_loop.gif",
+)
 
 
 def rsvg_png(svg: Path, dest: Path, width: int) -> None:
@@ -313,7 +319,7 @@ def load_art(branding: Path, names: list[str], svg_width: int) -> Image.Image:
 
 
 def main() -> None:
-    repo = Path("/home/ale/ZETAOS")
+    repo = Path(__file__).resolve().parents[1]
     branding = Path(
         sys.argv[1]
         if len(sys.argv) > 1
@@ -356,7 +362,11 @@ def main() -> None:
         write_png(bg, res / "charging-640-480.png")
         write_rgb565(bg, ramfs / "splash.rgb565")
 
-    stars = branding / STARS_NAME
+    stars = branding / PROGRESS_NAMES[-1]
+    for name in PROGRESS_NAMES:
+        if (branding / name).is_file():
+            stars = branding / name
+            break
     if stars.is_file():
         _, _, wall, _ = rasterize_gif(stars, 1.0, 3)
         write_png(wall, res / "charging-640-480.png")

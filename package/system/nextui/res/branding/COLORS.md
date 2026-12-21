@@ -39,3 +39,20 @@ resize / OTA. README uses `zlyme_slime_loop.gif` as-is.
 Rebuild bitmaps from the files in this folder:
 
 `python3 scripts/rasterize-zlyme-branding.py`
+
+## JimmyOS boot lockup
+
+The boot splash and the resize / OTA lockup are the JimmyOS ice
+wordmark, with no orb. Sources are rendered by
+`tools/branding/experimental/render_jimmyos_loop.py`:
+
+- `jimmyos_ice_loop.gif` (135 frames) → `../background.png`, initramfs
+  `splash.rgb565`, FAT `splash.anim`, GitHub README
+- `jimmyos_ice_progress_loop.gif` (90 frames) → initramfs
+  `progress.rgb565`, FAT `progress.anim`, `../charging-640-480.png`
+
+`scripts/rasterize-zlyme-branding.py` prefers these two GIFs over the
+Zlyme slime and stars loops. Colours: ice `#842EE2` / `#2E0E70`, ice
+edge `#ECE0FF`, outline `#100826`; icicles are clear, not purple
+(`#D6F0FF` / `#96CDF0` / `#4682BE`, outline `#0E1E3A`); snow `#FCFDFF`
+/ `#B0C2EC`; Santa hat `#CE182C` / `#680616` with white fur.

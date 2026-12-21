@@ -83,3 +83,31 @@ That reads originals from
 `/home/ale/Downloads/DISPOSABLE/New logo/Bases/` when that directory
 exists, otherwise from `Bases/`, and writes into `Bases/`. Re-run the
 three `render_*_loop.py` scripts afterwards.
+
+## JimmyOS ice wordmark
+
+`render_jimmyos_loop.py` draws the JimmyOS lockup from scratch: purple
+ice letters (Fredoka Bold, in `fonts/`, SIL OFL 1.1), clear icicles,
+snow caps and a Santa hat on the last S. There is no orb and no
+`Base.png`. The still is built once at 2x and reduced; each frame adds
+a gloss sweep, twinkles, melt-water drips and falling snow.
+
+```sh
+cd tools/branding/experimental
+python3 -m pip install scipy   # plus NumPy and Pillow, as above
+python3 render_jimmyos_loop.py
+cp out/jimmyos_ice_loop.gif out/jimmyos_ice_progress_loop.gif \
+   ../../../package/system/nextui/res/branding/
+cd ../../..
+python3 scripts/rasterize-zlyme-branding.py
+```
+
+Outputs are GIF89a, 1672x1254 (4:3, same height as the Zlyme loops),
+transparency index 0, 30 ms, written with `gif89a.py`. Splash is 135
+frames, progress is 90. Both share one still, so switching between
+them does not jump.
+
+The GIF frames use disposal 1, where index 0 keeps the previous pixel.
+A pixel that was painted can never turn transparent again, so the box
+the snow falls through is opaque `#050608`. That composites to the
+same colour the rasterizer paints, so nothing shows on the device.

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="package/system/nextui/res/branding/zlyme_slime_loop.gif" alt="Zlyme" width="333">
+  <img src="package/system/nextui/res/branding/jimmyos_ice_loop.gif" alt="JimmyOS" width="444">
 </p>
 
 <p align="center">
