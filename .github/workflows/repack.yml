@@ -1,0 +1,88 @@
+# JimmyOS without a build: take a published upstream Zlyme release, swap
+# the boot and update animations, point Settings -> Update at this
+# repository, and publish it here as jimmyos-<upstream tag>. Takes
+# minutes. The daily run picks up new upstream releases by itself.
+name: Repack Zlyme release
+
+on:
+  workflow_dispatch:
+    inputs:
+      zlyme_tag:
+        description: Upstream Zlyme release tag (empty = latest)
+        required: false
+        default: ""
+  schedule:
+    - cron: "17 9 * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: jimmyos-repack
+  cancel-in-progress: false
+
+jobs:
+  repack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+      UPSTREAM: Zetarancio/zlyme
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Pick upstream release
+        id: up
+        env:
+          WANT: ${{ inputs.zlyme_tag }}
+        run: |
+          set -euo pipefail
+          tag=${WANT:-$(gh release view -R "$UPSTREAM" --json tagName -q .tagName)}
+          name=$(gh release view "$tag" -R "$UPSTREAM" --json name -q .name)
+          ours="jimmyos-$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "ours=$ours" >> "$GITHUB_OUTPUT"
+          if gh release view "$ours" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "$ours already published"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install tools
+        if: steps.up.outputs.skip != 'true'
+        run: sudo apt-get update -q && sudo apt-get install -y -q squashfs-tools mtools fdisk
+
+      - name: Download upstream release
+        if: steps.up.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          gh release download "${{ steps.up.outputs.tag }}" -R "$UPSTREAM" -D upstream \
+            -p 'zlyme-my355-*' -p 'zlyme.img' -p 'zlyme.img.sha256' \
+            -p 'release-manifest.json' -p 'miyoo355_fw*'
+          rm -f upstream/*-delta-*
+          ls -l upstream
+
+      - name: Repack
+        if: steps.up.outputs.skip != 'true'
+        run: bash scripts/jimmyos-repack.sh upstream out "$GITHUB_REPOSITORY"
+
+      - name: Publish
+        if: steps.up.outputs.skip != 'true'
+        env:
+          TAG: ${{ steps.up.outputs.tag }}
+          NAME: ${{ steps.up.outputs.name }}
+          OURS: ${{ steps.up.outputs.ours }}
+        run: |
+          set -euo pipefail
+          {
+            echo "JimmyOS: upstream Zlyme ${TAG} with the JimmyOS boot animation."
+            echo
+            echo "Write zlyme.img to a dedicated SD card with Balena Etcher, then follow the Zlyme install steps."
+            echo "Settings -> Update installs JimmyOS releases from this repository."
+            echo
+            echo "Upstream notes: https://github.com/${UPSTREAM}/releases/tag/${TAG}"
+          } > notes.md
+          gh release create "$OURS" out/* -R "$GITHUB_REPOSITORY" \
+            --title "$NAME JimmyOS" --notes-file notes.md --latest
