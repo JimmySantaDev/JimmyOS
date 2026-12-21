@@ -11,6 +11,10 @@ on:
         description: Upstream Zlyme release tag (empty = latest)
         required: false
         default: ""
+      replace:
+        description: Republish if this tag was already repacked (deletes the old JimmyOS release)
+        type: boolean
+        default: false
   schedule:
     - cron: "17 9 * * *"
 
@@ -35,6 +39,7 @@ jobs:
         id: up
         env:
           WANT: ${{ inputs.zlyme_tag }}
+          REPLACE: ${{ inputs.replace }}
         run: |
           set -euo pipefail
           tag=${WANT:-$(gh release view -R "$UPSTREAM" --json tagName -q .tagName)}
@@ -43,7 +48,7 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "name=$name" >> "$GITHUB_OUTPUT"
           echo "ours=$ours" >> "$GITHUB_OUTPUT"
-          if gh release view "$ours" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          if gh release view "$ours" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 && [ "$REPLACE" != true ]; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
             echo "$ours already published"
           else
@@ -52,7 +57,7 @@ jobs:
 
       - name: Install tools
         if: steps.up.outputs.skip != 'true'
-        run: sudo apt-get update -q && sudo apt-get install -y -q squashfs-tools mtools fdisk
+        run: sudo apt-get update -q && sudo apt-get install -y -q squashfs-tools mtools fdisk zopfli
 
       - name: Download upstream release
         if: steps.up.outputs.skip != 'true'
@@ -84,5 +89,8 @@ jobs:
             echo
             echo "Upstream notes: https://github.com/${UPSTREAM}/releases/tag/${TAG}"
           } > notes.md
+          if gh release view "$OURS" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release delete "$OURS" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag
+          fi
           gh release create "$OURS" out/* -R "$GITHUB_REPOSITORY" \
             --title "$NAME JimmyOS" --notes-file notes.md --latest

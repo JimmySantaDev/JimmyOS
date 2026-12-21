@@ -7,16 +7,18 @@
 # zlyme-my355-*.tar and its .sha256, zlyme.img and its .sha256,
 # release-manifest.json, and the miyoo355_fw*.img helpers.
 #
-# Three things change, nothing else:
+# Only branding and the update source change:
 #   - splash.anim and progress.anim (boot and update animations) are
 #     replaced with the ones in package/boot/zlyme-initramfs/
+#   - the full-screen still frames painted behind those animations
+#     (splash.rgb565, progress.rgb565) are replaced in the kernel's
+#     built-in initramfs (scripts/jimmyos-patch-kernel.py) and in
+#     /usr/share/zlyme, and NextUI's background.png and
+#     charging-640-480.png are replaced in /usr/share/nextui/res
 #   - /usr/share/zlyme/github-repo in the root squashfs names OWNER/REPO,
 #     so Settings -> Update installs this repository's releases
 #   - the OTA tar, its sha256, release-manifest.json, zlyme.img and
 #     zlyme.img.sha256 are rewritten to match
-#
-# The still frame inside the kernel (initramfs splash.rgb565) is not
-# changed by a repack: it needs a real build.
 set -euo pipefail
 
 up=$(cd "${1:?upstream dir}" && pwd)
@@ -27,6 +29,12 @@ case "$repo" in */*) ;; *) echo "repack: repo must be owner/name" >&2; exit 1 ;;
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 splash=$ROOT/package/boot/zlyme-initramfs/splash.anim
 progress=$ROOT/package/boot/zlyme-initramfs/progress.anim
+still=$ROOT/package/boot/zlyme-initramfs/splash.rgb565
+pstill=$ROOT/package/boot/zlyme-initramfs/progress.rgb565
+res=$ROOT/package/system/nextui/res
+for f in "$still" "$pstill" "$res/background.png" "$res/charging-640-480.png"; do
+	[ -s "$f" ] || { echo "repack: missing $f" >&2; exit 1; }
+done
 for f in "$splash" "$progress"; do
 	[ -s "$f" ] || { echo "repack: missing $f" >&2; exit 1; }
 	[ "$(head -c 4 "$f")" = ZLYA ] || { echo "repack: $f is not a ZLYA animation" >&2; exit 1; }
@@ -56,11 +64,13 @@ mkdir -p "$ota"
 tar -C "$ota" -xf "$tar_in"
 # Same top-level members, same order as upstream.
 mapfile -t members < <(tar -tf "$tar_in" | cut -d/ -f1 | awk '!seen[$0]++')
-for m in zlyme splash.anim progress.anim; do
+for m in zlyme splash.anim progress.anim Image.gz; do
 	printf '%s\n' "${members[@]}" | grep -qx "$m" || { echo "repack: OTA has no $m" >&2; exit 1; }
 done
 install -m 0644 "$splash" "$ota/splash.anim"
 install -m 0644 "$progress" "$ota/progress.anim"
+python3 "$ROOT/scripts/jimmyos-patch-kernel.py" "$ota/Image.gz" "$work/Image.gz" "$still" "$pstill"
+install -m 0644 "$work/Image.gz" "$ota/Image.gz"
 
 # --- root squashfs ----------------------------------------------------
 sb=$(unsquashfs -s "$ota/zlyme")
@@ -74,6 +84,16 @@ sudo unsquashfs -q -n -d "$work/root" "$ota/zlyme"
 gr=$work/root/usr/share/zlyme/github-repo
 sudo test -f "$gr" || { echo "repack: squashfs has no usr/share/zlyme/github-repo" >&2; exit 1; }
 printf '%s\n' "$repo" | sudo tee "$gr" >/dev/null
+for pair in "$still:usr/share/zlyme/splash.rgb565" "$pstill:usr/share/zlyme/progress.rgb565" \
+	"$res/background.png:usr/share/nextui/res/background.png" \
+	"$res/charging-640-480.png:usr/share/nextui/res/charging-640-480.png"; do
+	src=${pair%%:*} dst=$work/root/${pair#*:}
+	sudo test -f "$dst" || { echo "repack: squashfs has no ${pair#*:}" >&2; exit 1; }
+	sudo cp --no-preserve=all "$src" "$dst.new"
+	sudo chmod --reference="$dst" "$dst.new"
+	sudo chown --reference="$dst" "$dst.new"
+	sudo mv "$dst.new" "$dst"
+done
 sudo mksquashfs "$work/root" "$work/zlyme.new" -noappend -quiet -no-progress \
 	-comp zstd -Xcompression-level "$level" -b "$block"
 sudo chown "$(id -u):$(id -g)" "$work/zlyme.new"
@@ -81,6 +101,8 @@ chmod 0644 "$work/zlyme.new"
 unsquashfs -s "$work/zlyme.new" | grep -q '^Compression zstd' || { echo "repack: new squashfs is not zstd" >&2; exit 1; }
 [ "$(unsquashfs -cat "$work/zlyme.new" usr/share/zlyme/github-repo)" = "$repo" ] || {
 	echo "repack: github-repo did not land in the new squashfs" >&2; exit 1; }
+unsquashfs -cat "$work/zlyme.new" usr/share/zlyme/splash.rgb565 | cmp -s - "$still" || {
+	echo "repack: splash.rgb565 did not land in the new squashfs" >&2; exit 1; }
 mv "$work/zlyme.new" "$ota/zlyme"
 echo "repack: root $(wc -c < "$ota/zlyme") bytes, zstd level $level, block $block"
 
@@ -129,7 +151,7 @@ for p in d["partitions"]:
 img="$work/zlyme.img@@$start"
 export MTOOLS_SKIP_CHECK=1
 mdir -i "$img" ::/zlyme >/dev/null
-for f in zlyme splash.anim progress.anim; do
+for f in zlyme splash.anim progress.anim Image.gz; do
 	mcopy -o -i "$img" "$ota/$f" "::/$f"
 	mcopy -n -i "$img" "::/$f" "$work/check"
 	cmp -s "$work/check" "$ota/$f" || { echo "repack: $f readback differs in zlyme.img" >&2; exit 1; }
