@@ -24,6 +24,7 @@ on:
         value: ${{ jobs.image.outputs.artifact_ids }}
 
 env:
+  ZLYME_BUILD_CONTAINER_OWNER: zetarancio
   CACHE_REPO: ${{ vars.CACHE_REPO || 'zlyme-cache' }}
   ZLYME_DEFCONFIG: zlyme_my355_defconfig
   # Leave headroom under the 360-minute hard cap for cache save + upload.

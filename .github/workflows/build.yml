@@ -37,6 +37,10 @@ on:
         type: boolean
         default: false
 
+env:
+  # JimmyOS builds in the approved Zlyme container from upstream GHCR.
+  ZLYME_BUILD_CONTAINER_OWNER: zetarancio
+
 concurrency:
   group: zlyme-build
   cancel-in-progress: false

@@ -3,7 +3,8 @@
 # A hosted Build fails if that digest is not available. This script does
 # not pull a tag and does not build a substitute image.
 set -eu
-owner=${GITHUB_REPOSITORY_OWNER:?}
+# A fork can pull the upstream image: set ZLYME_BUILD_CONTAINER_OWNER.
+owner=${ZLYME_BUILD_CONTAINER_OWNER:-${GITHUB_REPOSITORY_OWNER:?}}
 here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
 file=$here/build-container.digest
 owner=$(printf '%s' "$owner" | tr '[:upper:]' '[:lower:]')
