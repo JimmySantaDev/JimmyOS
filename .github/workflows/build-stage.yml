@@ -25,6 +25,8 @@ on:
 
 env:
   ZLYME_BUILD_CONTAINER_OWNER: zetarancio
+  # Seed the compiler cache from upstream Zlyme's public zlyme-cache release.
+  CACHE_OWNER: ${{ vars.CACHE_OWNER || 'Zetarancio' }}
   CACHE_REPO: ${{ vars.CACHE_REPO || 'zlyme-cache' }}
   ZLYME_DEFCONFIG: zlyme_my355_defconfig
   # Leave headroom under the 360-minute hard cap for cache save + upload.
@@ -84,8 +86,7 @@ jobs:
             echo "Actions cache already restored .ccache"
             exit 0
           fi
-          owner="${{ github.repository_owner }}"
-          base="https://github.com/${owner}/${CACHE_REPO}/releases/download/ccache"
+          base="https://github.com/${CACHE_OWNER}/${CACHE_REPO}/releases/download/ccache"
           if curl -L --fail --silent --show-error -o /tmp/ccache.zst "${base}/ccache-my355.tar.zst"; then
             zstd -d -c /tmp/ccache.zst | tar -xf -
           elif curl -L --fail --silent --show-error "${base}/ccache-my355.tar" | tar -xf -; then
