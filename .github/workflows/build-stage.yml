@@ -144,12 +144,19 @@ jobs:
         env:
           SCREENSCRAPER_DEV_ID: ${{ secrets.SCREENSCRAPER_DEV_ID }}
           SCREENSCRAPER_DEV_PASSWORD: ${{ secrets.SCREENSCRAPER_DEV_PASSWORD }}
-          ZLYME_REQUIRE_SCRAPEGOAT_CREDENTIALS: "1"
+          # JimmyOS has no ScreenScraper developer account yet. Require the
+          # credentials only when the secrets exist; without them ZcrapeGoat
+          # is built with empty developer credentials and cannot fetch art.
+          ZLYME_REQUIRE_SCRAPEGOAT_CREDENTIALS: ${{ secrets.SCREENSCRAPER_DEV_ID != '' && '1' || '0' }}
         run: |
           echo "have_image=false" >> "$GITHUB_OUTPUT"
-          if [ -z "${SCREENSCRAPER_DEV_ID}" ] || [ -z "${SCREENSCRAPER_DEV_PASSWORD}" ]; then
+          if [ "${ZLYME_REQUIRE_SCRAPEGOAT_CREDENTIALS}" = 1 ] &&
+             { [ -z "${SCREENSCRAPER_DEV_ID}" ] || [ -z "${SCREENSCRAPER_DEV_PASSWORD}" ]; }; then
             echo "ScreenScraper developer credentials are required for this build" >&2
             exit 1
+          fi
+          if [ -z "${SCREENSCRAPER_DEV_ID}" ]; then
+            echo "::warning::No ScreenScraper developer credentials; ZcrapeGoat artwork will not download"
           fi
           chmod +x ./build.sh scripts/ci/stream-build-log.sh scripts/ci/product-image-present.sh scripts/ci/stage-outcome.sh
           set +e
