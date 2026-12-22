@@ -105,8 +105,8 @@ if [ ! -f "$wmark" ]; then
 fi
 sync
 
-# Boot animation: let it play one full loop before the menu takes the
-# screen. On a normal boot the menu is ready about when the splash has
+# Boot animation: let it play at least half a loop (about 2.2 seconds
+# for JimmyOS) before the menu takes the screen. On a normal boot the menu is ready about when the splash has
 # finished reading the animation, so it was cut off before it moved.
 # This runs once per boot, after the setup above, and never waits more
 # than 10 seconds in total. The splash reads the whole animation file
@@ -122,7 +122,8 @@ if [ -n "$pid" ] && [ -f "$anim" ] && [ "$(head -c 4 "$anim")" = ZLYA ]; then
 	size=$(wc -c < "$anim")
 	frames=$(od -An -tu2 -j14 -N2 "$anim" | tr -d ' ')
 	delay=$(od -An -tu2 -j16 -N2 "$anim" | tr -d ' ')
-	loop_cs=$(( ${frames:-0} * ${delay:-0} / 10 ))
+	# Half the loop: frames x delay ms / 2, in centiseconds.
+	loop_cs=$(( ${frames:-0} * ${delay:-0} / 20 ))
 	[ "$loop_cs" -gt 600 ] && loop_cs=600
 	deadline=$(( $(now_cs) + 1000 ))
 	while kill -0 "$pid" 2>/dev/null; do
