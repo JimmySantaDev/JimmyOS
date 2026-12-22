@@ -1,0 +1,9 @@
+version=1
+name=JimmyOS
+color1=0xCEB0FFFF
+color2=0x12153AFF
+color3=0x0D1030FF
+color4=0xF4F7FFFF
+color5=0x140A30FF
+color6=0x96CDF0FF
+color7=0x080A1CFF

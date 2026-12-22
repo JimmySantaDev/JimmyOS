@@ -1,0 +1,45 @@
+#!/bin/sh
+# JimmyOS menu setup. nextui-session runs this once per boot, after the
+# stock paks are on the card and before the menu starts. Every step is
+# idempotent and cheap.
+
+STORAGE=${JIMMYOS_STORAGE:-/storage}
+SHARE=${JIMMYOS_SHARE:-/usr/share/nextui}
+PLAT=my355
+
+# PortMaster on the main menu. See paks/Emus/PORTMASTER.pak/launch.sh.
+pm_dir="$STORAGE/Roms/PortMaster (PORTMASTER)"
+pm_cue="$pm_dir/PortMaster (PORTMASTER).cue"
+if [ -d "$SHARE/paks/Emus/PORTMASTER.pak" ]; then
+	mkdir -p "$pm_dir" 2>/dev/null
+	[ -f "$pm_cue" ] || printf 'REM Opens PortMaster from the main menu.\n' > "$pm_cue"
+	# "000) " sorts it first among the systems and is not shown.
+	map="$STORAGE/Roms/map.txt"
+	if ! grep -q '^PortMaster (PORTMASTER)	' "$map" 2>/dev/null; then
+		if [ -s "$map" ] && [ "$(tail -c 1 "$map" | od -An -c | tr -d ' ')" != '\n' ]; then
+			printf '\n' >> "$map"
+		fi
+		printf 'PortMaster (PORTMASTER)\t000) PortMaster\n' >> "$map"
+	fi
+	# It moved out of Tools. Copies made by earlier images stay as
+	# extras otherwise, so drop that one.
+	rm -rf "$STORAGE/Tools/$PLAT/PortMaster.pak"
+fi
+
+# JimmyOS colors, once. A palette picked later in Settings stays.
+cfg="$STORAGE/.config/nextui/shared/minuisettings.txt"
+mark="$STORAGE/.config/zlyme/jimmyos-palette"
+if [ ! -f "$mark" ] && [ -f "$SHARE/res/palettes/JimmyOS.txt" ]; then
+	mkdir -p "${cfg%/*}" "${mark%/*}"
+	if [ -f "$cfg" ] && grep -q '^palette=' "$cfg"; then
+		sed -i 's/^palette=.*/palette=JimmyOS/' "$cfg"
+	else
+		if [ -s "$cfg" ] && [ "$(tail -c 1 "$cfg" | od -An -c | tr -d ' ')" != '\n' ]; then
+			printf '\n' >> "$cfg"
+		fi
+		printf 'palette=JimmyOS\n' >> "$cfg"
+	fi
+	: > "$mark"
+fi
+sync
+exit 0
