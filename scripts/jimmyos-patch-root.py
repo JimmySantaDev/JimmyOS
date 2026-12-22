@@ -7,17 +7,15 @@ Each edit names the exact upstream text it replaces. If a later Zlyme
 release changes that text, this stops with an error instead of
 guessing, so the repack fails loudly and nothing half-patched ships.
 
-Speed (usr/sbin/zlyme-governor, usr/share/nextui/bin/governor.sh):
+Speed and battery (usr/sbin/zlyme-governor, usr/share/nextui/bin/governor.sh):
   Zlyme gives each system a CPU floor on the in-game profile, from
-  SpruceOS. JimmyOS raises the demanding ones to 1104 MHz, the floor
-  Zlyme already uses for N64, PSP and Dreamcast: PortMaster ports,
-  RPG Maker XP, Nintendo DS, DOS, arcade (MAME, FBNeo), Amiga and 32X.
-  A higher floor means the CPU does not have to ramp up mid-frame, which
-  is where stutter comes from. The ceiling stays at Zlyme's 1800 MHz.
-  Profiles with a 1104 MHz floor, and the heavy profile, also keep
-  the memory clock at 780 MHz or above (Zlyme: 528), which helps 3D
-  ports and emulators that move a lot of textures. Battery life in
-  those systems is somewhat shorter; light systems are unchanged.
+  SpruceOS. JimmyOS moves only Nintendo DS from 816 to 1104 MHz, the
+  floor Zlyme uses for N64, PSP and Dreamcast: DS emulation keeps the
+  CPU busy the whole time, so the higher floor removes ramp-up stutter
+  for very little extra power. Every other floor, the 1800 MHz ceiling
+  and the memory clock stay as Zlyme ships them, because battery life
+  matters as much as speed on this device. The heavy 3D ports pick
+  their own profile in their launchers.
 
 Updates (usr/share/zlyme/github-release.py):
   Settings -> Update called a release "already installed" when its
@@ -33,39 +31,14 @@ UPDATER = "usr/share/zlyme/github-release.py"
 
 GOVERNOR_EDITS = (
     (
-        "\t\tmd|ws|mkxpz|ports) printf '%s\\n' 648000 ;;\n",
-        "\t\tmd|ws) printf '%s\\n' 648000 ;;\n",
-    ),
-    (
         "\t\tgba|sfc|vb|dos|pico|nds|scummvm|fbneo|mame|amiga|32x|sgx|tic) printf '%s\\n' 816000 ;;\n",
-        "\t\tgba|sfc|vb|pico|scummvm|sgx|tic) printf '%s\\n' 816000 ;;\n",
+        "\t\tgba|sfc|vb|dos|pico|scummvm|fbneo|mame|amiga|32x|sgx|tic) printf '%s\\n' 816000 ;;\n",
     ),
     (
         "\t\tps|psp|n64|dc|saturn|openbor|neocd) printf '%s\\n' 1008000 ;;\n",
         "\t\tps|psp|n64|dc|saturn|openbor|neocd) printf '%s\\n' 1008000 ;;\n"
-        "\t\t# JimmyOS: demanding systems get the 1104 MHz floor.\n"
-        "\t\tports|mkxpz|nds|dos|fbneo|mame|amiga|32x) printf '%s\\n' 1104000 ;;\n",
-    ),
-    (
-        # profile_play: memory floor follows the CPU floor.
-        "\tset_cpu_minmax \"$min\" \"$max\"\n"
-        "\tset_cpu_gov schedutil\n"
-        "\tset_dmc simple_ondemand 528000000 1056000000\n",
-        "\tset_cpu_minmax \"$min\" \"$max\"\n"
-        "\tset_cpu_gov schedutil\n"
-        "\t# JimmyOS: demanding systems keep memory at 780 MHz or above.\n"
-        "\tdmc_min=528000000\n"
-        "\t[ \"$min\" -ge 1104000 ] 2>/dev/null && dmc_min=780000000\n"
-        "\tset_dmc simple_ondemand \"$dmc_min\" 1056000000\n",
-    ),
-    (
-        # profile_heavy.
-        "\tset_cpu_minmax 1104000 1800000\n"
-        "\tset_cpu_gov schedutil\n"
-        "\tset_dmc simple_ondemand 528000000 1056000000\n",
-        "\tset_cpu_minmax 1104000 1800000\n"
-        "\tset_cpu_gov schedutil\n"
-        "\tset_dmc simple_ondemand 780000000 1056000000\n",
+        "\t\t# JimmyOS: DS emulation is heavy the whole time it runs.\n"
+        "\t\tnds) printf '%s\\n' 1104000 ;;\n",
     ),
 )
 
@@ -112,7 +85,7 @@ def main():
         path.write_text(apply(path, GOVERNOR_EDITS), encoding="utf-8")
     path = root / UPDATER
     path.write_text(apply(path, UPDATER_EDITS), encoding="utf-8")
-    print("patch-root: governor floors and updater match rule patched")
+    print("patch-root: DS governor floor and updater match rule patched")
 
 
 if __name__ == "__main__":

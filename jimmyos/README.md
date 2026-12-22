@@ -9,7 +9,9 @@ release. Nothing here needs a firmware build.
 - `usr/sbin/jimmyos-session`: run by `nextui-session` before the menu.
   Selects the JimmyOS palette once, puts PortMaster on the main menu, and
   sets the gift-ready defaults once (America/Toronto, 12-hour clock,
-  Recently Played and box art on).
+  Recently Played and box art on), and the battery defaults once (screen
+  off after 1 minute, deep sleep 2 minutes later, Wi-Fi off until it is
+  switched on in Settings).
 - `usr/share/nextui/paks/Emus/PORTMASTER.pak`: the main-menu PortMaster
   entry. The repack copies Zlyme's PortMaster Tool launcher in as
   `tool-launch.sh`, removes the Tool, and gives the entry the Tool's

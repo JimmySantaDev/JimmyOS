@@ -63,5 +63,45 @@ if [ ! -f "$dmark" ]; then
 	done
 	: > "$dmark"
 fi
+# Battery, once: screen off after 1 minute idle in the menu, and deep
+# sleep 2 minutes after that (Zlyme: 2 and 10 minutes). The screen and a
+# Flip that is awake with the screen off are the biggest drains.
+bmark="$STORAGE/.config/zlyme/jimmyos-battery"
+if [ ! -f "$bmark" ]; then
+	mkdir -p "${cfg%/*}" "${bmark%/*}"
+	for kv in screentimeout=60 suspendTimeout=120; do
+		k=${kv%%=*}
+		if [ -f "$cfg" ] && grep -q "^$k=" "$cfg"; then
+			sed -i "s/^$k=.*/$kv/" "$cfg"
+		else
+			if [ -s "$cfg" ] && [ "$(tail -c 1 "$cfg" | od -An -c | tr -d ' ')" != '\n' ]; then
+				printf '\n' >> "$cfg"
+			fi
+			printf '%s\n' "$kv" >> "$cfg"
+		fi
+	done
+	: > "$bmark"
+fi
+
+# Wi-Fi starts off, once, to save battery. It stays off until it is
+# switched on in Settings, and stays on after that. zlyme-ctl's flag is
+# what S30wifi (later in boot) and the menu read; the menu mirrors it.
+wmark="$STORAGE/.config/zlyme/jimmyos-wifi-default"
+wflag="$STORAGE/.config/zlyme/wifi"
+if [ ! -f "$wmark" ]; then
+	mkdir -p "${wmark%/*}"
+	if [ ! -s "$wflag" ]; then
+		printf 'off\n' > "$wflag"
+		if [ -f "$cfg" ] && grep -q '^wifi=' "$cfg"; then
+			sed -i 's/^wifi=.*/wifi=0/' "$cfg"
+		else
+			if [ -s "$cfg" ] && [ "$(tail -c 1 "$cfg" | od -An -c | tr -d ' ')" != '\n' ]; then
+				printf '\n' >> "$cfg"
+			fi
+			printf 'wifi=0\n' >> "$cfg"
+		fi
+	fi
+	: > "$wmark"
+fi
 sync
 exit 0
