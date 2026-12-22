@@ -104,4 +104,37 @@ if [ ! -f "$wmark" ]; then
 	: > "$wmark"
 fi
 sync
+
+# Boot animation: let it play one full loop before the menu takes the
+# screen. On a normal boot the menu is ready about when the splash has
+# finished reading the animation, so it was cut off before it moved.
+# This runs once per boot, after the setup above, and never waits more
+# than 10 seconds in total. The splash reads the whole animation file
+# before it plays it, so its read count says when playback starts.
+anim=${JIMMYOS_ANIM:-/boot/splash.anim}
+[ -f "$anim" ] || anim=/usr/share/zlyme/splash.anim
+pid=${JIMMYOS_SPLASH_PID:-$(pidof zlyme-splash 2>/dev/null | awk '{print $1}')}
+now_cs() {
+	_t=$(cut -d' ' -f1 /proc/uptime)
+	echo "$(( ${_t%.*} * 100 + 1${_t#*.} - 100 ))"
+}
+if [ -n "$pid" ] && [ -f "$anim" ] && [ "$(head -c 4 "$anim")" = ZLYA ]; then
+	size=$(wc -c < "$anim")
+	frames=$(od -An -tu2 -j14 -N2 "$anim" | tr -d ' ')
+	delay=$(od -An -tu2 -j16 -N2 "$anim" | tr -d ' ')
+	loop_cs=$(( ${frames:-0} * ${delay:-0} / 10 ))
+	[ "$loop_cs" -gt 600 ] && loop_cs=600
+	deadline=$(( $(now_cs) + 1000 ))
+	while kill -0 "$pid" 2>/dev/null; do
+		r=$(sed -n 's/^rchar: //p' "/proc/$pid/io" 2>/dev/null)
+		[ -n "$r" ] && [ "$r" -ge "$size" ] && break
+		[ "$(now_cs)" -ge "$deadline" ] && break
+		sleep 0.1
+	done
+	end=$(( $(now_cs) + loop_cs ))
+	[ "$end" -gt "$deadline" ] && end=$deadline
+	while [ "$(now_cs)" -lt "$end" ] && kill -0 "$pid" 2>/dev/null; do
+		sleep 0.1
+	done
+fi
 exit 0
