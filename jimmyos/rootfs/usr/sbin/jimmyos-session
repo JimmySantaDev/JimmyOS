@@ -1,5 +1,5 @@
 #!/bin/sh
-# JimmyOS menu setup. nextui-session runs this once per boot, after the
+# JimmyOS menu setup and defaults. nextui-session runs this once per boot, after the
 # stock paks are on the card and before the menu starts. Every step is
 # idempotent and cheap.
 
@@ -40,6 +40,28 @@ if [ ! -f "$mark" ] && [ -f "$SHARE/res/palettes/JimmyOS.txt" ]; then
 		printf 'palette=JimmyOS\n' >> "$cfg"
 	fi
 	: > "$mark"
+fi
+# Gift-ready defaults, once: Toronto time, 12-hour clock, Recently
+# Played and box art on. Anything changed later in Settings stays.
+dmark="$STORAGE/.config/zlyme/jimmyos-defaults"
+if [ ! -f "$dmark" ]; then
+	mkdir -p "${cfg%/*}" "${dmark%/*}"
+	tz="$STORAGE/.config/nextui/shared/localtime"
+	if [ ! -s "$tz.zone" ] && command -v zlyme-timezone >/dev/null 2>&1; then
+		zlyme-timezone apply America/Toronto || true
+	fi
+	for kv in clock24h=0 recents=1 gameart=1; do
+		k=${kv%%=*}
+		if [ -f "$cfg" ] && grep -q "^$k=" "$cfg"; then
+			sed -i "s/^$k=.*/$kv/" "$cfg"
+		else
+			if [ -s "$cfg" ] && [ "$(tail -c 1 "$cfg" | od -An -c | tr -d ' ')" != '\n' ]; then
+				printf '\n' >> "$cfg"
+			fi
+			printf '%s\n' "$kv" >> "$cfg"
+		fi
+	done
+	: > "$dmark"
 fi
 sync
 exit 0

@@ -18,7 +18,10 @@
 #   - /usr/share/zlyme/github-repo in the root squashfs names OWNER/REPO,
 #     so Settings -> Update installs this repository's releases
 #   - the JimmyOS menu changes in jimmyos/ (colors, PortMaster on the
-#     main menu); see jimmyos/README.md
+#     main menu, gift-ready defaults); see jimmyos/README.md
+#   - scripts/jimmyos-patch-root.py: higher CPU and memory floors for
+#     demanding systems and ports, and Settings -> Update offering a
+#     JimmyOS-only change on the same Zlyme version
 #   - the OTA tar, its sha256, release-manifest.json, zlyme.img and
 #     zlyme.img.sha256 are rewritten to match
 set -euo pipefail
@@ -114,6 +117,9 @@ for f in LICENSE CREDITS; do
 done
 sudo rm -rf "$pm_tool"
 sudo install -o 0 -g 0 -m 0644 "$nui/artbook/tools/PortMaster.png" "$nui/artbook/system/(PORTMASTER).png"
+sudo python3 "$ROOT/scripts/jimmyos-patch-root.py" "$work/root"
+sudo test -f "$work/root/usr/share/zoneinfo/America/Toronto" || {
+	echo "repack: squashfs has no America/Toronto zone for the default clock" >&2; exit 1; }
 session=$work/root/usr/sbin/nextui-session
 [ "$(sudo grep -c '^ensure_tools_map$' "$session")" = 1 ] || {
 	echo "repack: nextui-session has no single ensure_tools_map call to hook" >&2; exit 1; }

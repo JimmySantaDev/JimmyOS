@@ -43,8 +43,21 @@ jobs:
         run: |
           set -euo pipefail
           tag=${WANT:-$(gh release view -R "$UPSTREAM" --json tagName -q .tagName)}
-          name=$(gh release view "$tag" -R "$UPSTREAM" --json name -q .name)
-          ours="jimmyos-$tag"
+          upname=$(gh release view "$tag" -R "$UPSTREAM" --json name -q .name)
+          ver=$(printf '%s\n' "$upname" | grep -oE 'zlyme[0-9]+(\.[0-9]+)?' | head -n 1)
+          [ -n "$ver" ] || { echo "no zlyme version in upstream name: $upname" >&2; exit 1; }
+          # Everything the repack puts on the card. A change to any of it is a
+          # new JimmyOS release, offered in Settings -> Update even when the
+          # Zlyme version is the same.
+          jhash=$(git ls-tree -r HEAD -- jimmyos scripts/jimmyos-repack.sh \
+            scripts/jimmyos-patch-kernel.py scripts/jimmyos-patch-root.py \
+            package/boot/zlyme-initramfs/splash.anim package/boot/zlyme-initramfs/progress.anim \
+            package/boot/zlyme-initramfs/splash.rgb565 package/boot/zlyme-initramfs/progress.rgb565 \
+            package/system/nextui/res/background.png package/system/nextui/res/charging-640-480.png \
+            | sha256sum | cut -c1-8)
+          ours="jimmyos-$tag-$jhash"
+          # Settings shows the version and the date in parentheses.
+          name="$ver ($(date -u +%Y-%m-%d)) JimmyOS"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "name=$name" >> "$GITHUB_OUTPUT"
           echo "ours=$ours" >> "$GITHUB_OUTPUT"
@@ -93,4 +106,4 @@ jobs:
             gh release delete "$OURS" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag
           fi
           gh release create "$OURS" out/* -R "$GITHUB_REPOSITORY" \
-            --title "$NAME JimmyOS" --notes-file notes.md --latest
+            --title "$NAME" --notes-file notes.md --latest
