@@ -20,6 +20,11 @@ release. Nothing here needs a firmware build.
   - holds the menu until the boot animation has played half a loop.
   Settings changed later stay.
 
-`scripts/jimmyos-patch-root.py` edits two Zlyme scripts in place: the CPU
-governor (a higher floor for Nintendo DS) and the updater's match rule.
+- `usr/share/inputplumber/`: button maps for external controllers, so each
+  button does what the Flip button in the same place does, and ZL/ZR work
+  on a Switch Pro Controller.
+
+`scripts/jimmyos-patch-root.py` edits Zlyme scripts in place: the CPU
+governor (a higher floor for Nintendo DS), the updater's match rule, and
+`nextui-session` (720p output while a TV is connected).
 Its docstring has the details.
