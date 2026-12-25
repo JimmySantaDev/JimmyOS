@@ -7,23 +7,49 @@ STORAGE=${JIMMYOS_STORAGE:-/storage}
 SHARE=${JIMMYOS_SHARE:-/usr/share/nextui}
 PLAT=my355
 
-# PortMaster on the main menu. See paks/Emus/PORTMASTER.pak/launch.sh.
-pm_dir="$STORAGE/Roms/PortMaster (PORTMASTER)"
-pm_cue="$pm_dir/PortMaster (PORTMASTER).cue"
-if [ -d "$SHARE/paks/Emus/PORTMASTER.pak" ]; then
-	mkdir -p "$pm_dir" 2>/dev/null
-	[ -f "$pm_cue" ] || printf 'REM Opens PortMaster from the main menu.\n' > "$pm_cue"
-	# "000) " sorts it first among the systems and is not shown.
-	map="$STORAGE/Roms/map.txt"
-	if ! grep -q '^PortMaster (PORTMASTER)	' "$map" 2>/dev/null; then
-		if [ -s "$map" ] && [ "$(tail -c 1 "$map" | od -An -c | tr -d ' ')" != '\n' ]; then
-			printf '\n' >> "$map"
-		fi
-		printf 'PortMaster (PORTMASTER)\t000) PortMaster\n' >> "$map"
+# Ports first on the main menu. The "000) " alias sorts it ahead of the
+# systems and is not shown on screen. A map line of the person's own for
+# that folder is left alone.
+map="$STORAGE/Roms/map.txt"
+if ! grep -q '^Ports (PORTS)	' "$map" 2>/dev/null; then
+	mkdir -p "$STORAGE/Roms" 2>/dev/null
+	if [ -s "$map" ] && [ "$(tail -c 1 "$map" | od -An -c | tr -d ' ')" != '\n' ]; then
+		printf '\n' >> "$map"
 	fi
-	# It moved out of Tools. Copies made by earlier images stay as
-	# extras otherwise, so drop that one.
-	rm -rf "$STORAGE/Tools/$PLAT/PortMaster.pak"
+	printf 'Ports (PORTS)\t000) Ports\n' >> "$map"
+fi
+
+# Undo the PortMaster main-menu entry that JimmyOS releases before
+# 2026-12-25 made, once. PortMaster is a Tool again. Only what JimmyOS
+# created goes: its launcher file and the folder if nothing else is in
+# it, its map line, its Recently Played line and the copied emulator
+# pak. Roms/Ports (PORTS), its games, pictures and saves are not touched.
+umark="$STORAGE/.config/zlyme/jimmyos-portmaster-undo"
+if [ ! -f "$umark" ]; then
+	mkdir -p "${umark%/*}"
+	pm_dir="$STORAGE/Roms/PortMaster (PORTMASTER)"
+	rm -f "$pm_dir/PortMaster (PORTMASTER).cue"
+	rmdir "$pm_dir" 2>/dev/null
+	tab=$(printf '\t')
+	if [ -f "$map" ] && grep -qxF "PortMaster (PORTMASTER)${tab}000) PortMaster" "$map"; then
+		grep -vxF "PortMaster (PORTMASTER)${tab}000) PortMaster" "$map" > "$map.jimmyos" || true
+		mv -f "$map.jimmyos" "$map"
+	fi
+	recent="$STORAGE/.config/nextui/shared/.minui/recent.txt"
+	if [ -f "$recent" ] && grep -qF '/Roms/PortMaster (PORTMASTER)/' "$recent"; then
+		grep -vF '/Roms/PortMaster (PORTMASTER)/' "$recent" > "$recent.jimmyos" || true
+		mv -f "$recent.jimmyos" "$recent"
+	fi
+	rm -rf "$STORAGE/Emus/$PLAT/PORTMASTER.pak"
+	# Zlyme's stock copy restores the Tool when the pak set changes.
+	# Make sure of it here too.
+	if [ ! -f "$STORAGE/Tools/$PLAT/PortMaster.pak/launch.sh" ] && \
+	   [ -d "$SHARE/paks/Tools/PortMaster.pak" ]; then
+		mkdir -p "$STORAGE/Tools/$PLAT"
+		rm -rf "$STORAGE/Tools/$PLAT/PortMaster.pak"
+		cp -a "$SHARE/paks/Tools/PortMaster.pak" "$STORAGE/Tools/$PLAT/"
+	fi
+	: > "$umark"
 fi
 
 # JimmyOS colors, once. A palette picked later in Settings stays.

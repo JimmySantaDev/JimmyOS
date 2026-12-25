@@ -17,8 +17,8 @@
 #     charging-640-480.png are replaced in /usr/share/nextui/res
 #   - /usr/share/zlyme/github-repo in the root squashfs names OWNER/REPO,
 #     so Settings -> Update installs this repository's releases
-#   - the JimmyOS menu changes in jimmyos/ (colors, PortMaster on the
-#     main menu, gift-ready defaults); see jimmyos/README.md
+#   - the JimmyOS menu changes in jimmyos/ (colors, Ports first on the
+#     main menu, gift-ready and battery defaults); see jimmyos/README.md
 #   - scripts/jimmyos-patch-root.py: higher CPU and memory floors for
 #     demanding systems and ports, and Settings -> Update offering a
 #     JimmyOS-only change on the same Zlyme version
@@ -102,21 +102,11 @@ done
 # JimmyOS menu changes (jimmyos/README.md).
 jroot=$ROOT/jimmyos/rootfs
 nui=$work/root/usr/share/nextui
-pm_tool=$nui/paks/Tools/PortMaster.pak
-pm_emu=$nui/paks/Emus/PORTMASTER.pak
-sudo test -f "$pm_tool/launch.sh" || { echo "repack: squashfs has no PortMaster Tool" >&2; exit 1; }
-sudo test -f "$nui/artbook/tools/PortMaster.png" || { echo "repack: squashfs has no PortMaster picture" >&2; exit 1; }
+sudo test -f "$nui/paks/Tools/PortMaster.pak/launch.sh" || {
+	echo "repack: squashfs has no PortMaster Tool" >&2; exit 1; }
 (cd "$jroot" && find . -type f) | while IFS= read -r f; do
 	sudo install -D -o 0 -g 0 -m "$(stat -c %a "$jroot/$f")" "$jroot/$f" "$work/root/${f#./}"
 done
-sudo install -o 0 -g 0 -m 0755 "$pm_tool/launch.sh" "$pm_emu/tool-launch.sh"
-for f in LICENSE CREDITS; do
-	if sudo test -f "$pm_tool/$f"; then
-		sudo install -o 0 -g 0 -m 0644 "$pm_tool/$f" "$pm_emu/$f"
-	fi
-done
-sudo rm -rf "$pm_tool"
-sudo install -o 0 -g 0 -m 0644 "$nui/artbook/tools/PortMaster.png" "$nui/artbook/system/(PORTMASTER).png"
 sudo python3 "$ROOT/scripts/jimmyos-patch-root.py" "$work/root"
 sudo test -f "$work/root/usr/share/zoneinfo/America/Toronto" || {
 	echo "repack: squashfs has no America/Toronto zone for the default clock" >&2; exit 1; }
@@ -145,8 +135,10 @@ unsquashfs -cat "$work/zlyme.new" usr/sbin/nextui-session | grep -q '^\[ -x /usr
 	echo "repack: session hook did not land in the new squashfs" >&2; exit 1; }
 unsquashfs -cat "$work/zlyme.new" usr/share/nextui/res/palettes/JimmyOS.txt | grep -q '^name=JimmyOS$' || {
 	echo "repack: JimmyOS palette did not land in the new squashfs" >&2; exit 1; }
-unsquashfs -l "$work/zlyme.new" | grep -q 'paks/Tools/PortMaster.pak' && {
-	echo "repack: PortMaster Tool is still in the new squashfs" >&2; exit 1; }
+unsquashfs -l "$work/zlyme.new" | grep -q 'paks/Tools/PortMaster.pak/launch.sh' || {
+	echo "repack: PortMaster Tool is missing from the new squashfs" >&2; exit 1; }
+unsquashfs -l "$work/zlyme.new" | grep -qE 'paks/Emus/PORTMASTER\.pak|artbook/system/\(PORTMASTER\)' && {
+	echo "repack: an old PORTMASTER entry is in the new squashfs" >&2; exit 1; }
 mv "$work/zlyme.new" "$ota/zlyme"
 echo "repack: root $(wc -c < "$ota/zlyme") bytes, zstd level $level, block $block"
 
