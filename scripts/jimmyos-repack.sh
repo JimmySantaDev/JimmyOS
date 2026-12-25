@@ -70,7 +70,10 @@ tar -C "$ota" -xf "$tar_in"
 # Same top-level members, same order as upstream.
 mapfile -t members < <(tar -tf "$tar_in" | cut -d/ -f1 | awk '!seen[$0]++')
 for m in zlyme splash.anim progress.anim Image.gz; do
-	printf '%s\n' "${members[@]}" | grep -qx "$m" || { echo "repack: OTA has no $m" >&2; exit 1; }
+	case " ${members[*]} " in
+		*" $m "*) ;;
+		*) echo "repack: OTA has no $m" >&2; exit 1 ;;
+	esac
 done
 install -m 0644 "$splash" "$ota/splash.anim"
 install -m 0644 "$progress" "$ota/progress.anim"
@@ -126,19 +129,32 @@ sudo mksquashfs "$work/root" "$work/zlyme.new" -noappend -quiet -no-progress \
 	-comp zstd -Xcompression-level "$level" -b "$block"
 sudo chown "$(id -u):$(id -g)" "$work/zlyme.new"
 chmod 0644 "$work/zlyme.new"
-unsquashfs -s "$work/zlyme.new" | grep -q '^Compression zstd' || { echo "repack: new squashfs is not zstd" >&2; exit 1; }
-[ "$(unsquashfs -cat "$work/zlyme.new" usr/share/zlyme/github-repo)" = "$repo" ] || {
+# Each check reads a whole output saved first. grep -q, and GNU grep
+# writing to /dev/null, stop at the first match, and under pipefail the
+# SIGPIPE that then ends unsquashfs would fail a check that passed.
+chk=$work/check
+mkdir -p "$chk"
+unsquashfs -s "$work/zlyme.new" > "$chk/super"
+unsquashfs -l "$work/zlyme.new" > "$chk/list"
+unsquashfs -cat "$work/zlyme.new" usr/share/zlyme/github-repo > "$chk/github-repo"
+unsquashfs -cat "$work/zlyme.new" usr/share/zlyme/splash.rgb565 > "$chk/splash.rgb565"
+unsquashfs -cat "$work/zlyme.new" usr/sbin/nextui-session > "$chk/nextui-session"
+unsquashfs -cat "$work/zlyme.new" usr/share/nextui/res/palettes/JimmyOS.txt > "$chk/palette"
+grep -q '^Compression zstd' "$chk/super" || { echo "repack: new squashfs is not zstd" >&2; exit 1; }
+[ "$(cat "$chk/github-repo")" = "$repo" ] || {
 	echo "repack: github-repo did not land in the new squashfs" >&2; exit 1; }
-unsquashfs -cat "$work/zlyme.new" usr/share/zlyme/splash.rgb565 | cmp -s - "$still" || {
+cmp -s "$chk/splash.rgb565" "$still" || {
 	echo "repack: splash.rgb565 did not land in the new squashfs" >&2; exit 1; }
-unsquashfs -cat "$work/zlyme.new" usr/sbin/nextui-session | grep -q '^\[ -x /usr/sbin/jimmyos-session \]' || {
+grep -q '^\[ -x /usr/sbin/jimmyos-session \]' "$chk/nextui-session" || {
 	echo "repack: session hook did not land in the new squashfs" >&2; exit 1; }
-unsquashfs -cat "$work/zlyme.new" usr/share/nextui/res/palettes/JimmyOS.txt | grep -q '^name=JimmyOS$' || {
+grep -q '^name=JimmyOS$' "$chk/palette" || {
 	echo "repack: JimmyOS palette did not land in the new squashfs" >&2; exit 1; }
-unsquashfs -l "$work/zlyme.new" | grep -q 'paks/Tools/PortMaster.pak/launch.sh' || {
+grep -q 'paks/Tools/PortMaster.pak/launch.sh' "$chk/list" || {
 	echo "repack: PortMaster Tool is missing from the new squashfs" >&2; exit 1; }
-unsquashfs -l "$work/zlyme.new" | grep -qE 'paks/Emus/PORTMASTER\.pak|artbook/system/\(PORTMASTER\)' && {
-	echo "repack: an old PORTMASTER entry is in the new squashfs" >&2; exit 1; }
+if grep -qE 'paks/Emus/PORTMASTER\.pak|artbook/system/\(PORTMASTER\)' "$chk/list"; then
+	echo "repack: an old PORTMASTER entry is in the new squashfs" >&2; exit 1
+fi
+rm -rf "$chk"
 mv "$work/zlyme.new" "$ota/zlyme"
 echo "repack: root $(wc -c < "$ota/zlyme") bytes, zstd level $level, block $block"
 
