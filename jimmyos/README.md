@@ -36,6 +36,16 @@ The repack downloads that blob from the same JeffyCN/mirrors commit as
 Zlyme's 64-bit one (checked by SHA-256) and puts it, with ARM's licence,
 in `/usr/lib/zlyme-armhf/mali/`.
 
+The repack also adds tools PortMaster ports expect the OS to have and
+Zlyme does not ship: `zip` and `rsync` (port patch scripts call them;
+AM2R's needs both) and a 32-bit `libpng16.so.16` in
+`/usr/lib/zlyme-armhf/` (AM2R's gmloader links it). They are unchanged
+binaries from pinned Ubuntu 26.04 packages (checked by SHA-256), with
+rsync's two libraries Zlyme lacks (`libacl.so.1`, `libxxhash.so.0`) in
+`/usr/lib`. Each package's copyright file, and where its source package
+is, are in `/usr/share/licenses/jimmyos-port-tools/`. A file Zlyme
+already ships is left alone.
+
 `scripts/jimmyos-patch-root.py` edits Zlyme scripts in place: the CPU
 governor (a higher floor for Nintendo DS), the updater's match rule,
 `nextui-session` (an optional 720p TV mode, off unless switched on), and
