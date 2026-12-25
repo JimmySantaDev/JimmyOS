@@ -10,10 +10,13 @@
  * axes at the same time. Two rules, one UART frame is about 15 ms:
  *
  *   corner  Both axes past MF_GL_CORNER_PCT of their positive travel,
- *           reached by a jump. Never passed on. The last good position
- *           is held for MF_GL_HOLD frames, then the stick reads as
- *           centered until it leaves the corner. A stick that is moved
- *           there in ordinary steps is passed on.
+ *           reached by a jump. The last good position is held instead.
+ *           With both raw values at MF_GL_RAIL or more, which is past
+ *           the measured travel, the stick reads as centered after
+ *           MF_GL_HOLD frames until it leaves the corner. Below that it
+ *           could still be a thumb on a stick with a squarer opening,
+ *           so it is passed on after MF_GL_DOUBT frames. A stick that
+ *           is moved there in ordinary steps is passed on at once.
  *   jump    Any other step over MF_GL_JUMP counts waits for one more
  *           frame. It passes if the stick is still away from the old
  *           position. A real flick is late by that one frame.
@@ -28,7 +31,9 @@
 
 #define MF_GL_CORNER_PCT	85
 #define MF_GL_JUMP		40
+#define MF_GL_RAIL		245
 #define MF_GL_HOLD		4
+#define MF_GL_DOUBT		20
 #define MF_GL_SETTLE		4
 #define MF_GL_SAME		12
 
@@ -38,6 +43,7 @@ struct mf_glitch {
 	bool started;
 	bool pending;
 	unsigned int bad_run;	/* corner frames in a row */
+	unsigned int doubt;	/* of those, the last ones below the rail */
 	unsigned int settle;	/* strict frames left after a corner */
 	unsigned int corners;	/* corner events */
 	unsigned int longest;	/* longest corner event, in frames */
@@ -67,7 +73,7 @@ static inline void mf_glitch_filter(struct mf_glitch *g, int *x, int *y,
 				    int zero_y, int max_y)
 {
 	int rx = *x, ry = *y;
-	bool big, pass;
+	bool big, pass, corner, rail;
 
 	if (!g->started) {
 		g->started = true;
@@ -77,8 +83,10 @@ static inline void mf_glitch_filter(struct mf_glitch *g, int *x, int *y,
 
 	big = mf_gl_step(g->good_x, g->good_y, rx, ry) > MF_GL_JUMP;
 
-	if (mf_gl_high(rx, zero_x, max_x) && mf_gl_high(ry, zero_y, max_y) &&
-	    (big || g->bad_run)) {
+	corner = mf_gl_high(rx, zero_x, max_x) && mf_gl_high(ry, zero_y, max_y);
+	rail = rx >= MF_GL_RAIL && ry >= MF_GL_RAIL;
+	if (corner && (big || g->bad_run) && (rail || g->doubt < MF_GL_DOUBT)) {
+		g->doubt = rail ? 0 : g->doubt + 1;
 		if (!g->bad_run)
 			g->corners++;
 		g->bad_run++;
@@ -88,7 +96,7 @@ static inline void mf_glitch_filter(struct mf_glitch *g, int *x, int *y,
 		g->worst_y = ry;
 		g->pending = false;
 		g->settle = MF_GL_SETTLE;
-		if (g->bad_run > MF_GL_HOLD) {
+		if (rail && g->bad_run > MF_GL_HOLD) {
 			g->good_x = zero_x;
 			g->good_y = zero_y;
 		}
@@ -96,7 +104,17 @@ static inline void mf_glitch_filter(struct mf_glitch *g, int *x, int *y,
 		*y = g->good_y;
 		return;
 	}
+	if (corner && g->bad_run) {
+		/* Held there this long: believe it. */
+		g->bad_run = 0;
+		g->doubt = 0;
+		g->settle = 0;
+		g->good_x = rx;
+		g->good_y = ry;
+		return;
+	}
 	g->bad_run = 0;
+	g->doubt = 0;
 
 	if (!big) {
 		if (g->pending)

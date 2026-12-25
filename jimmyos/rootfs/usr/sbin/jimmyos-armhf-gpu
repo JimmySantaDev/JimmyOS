@@ -1,0 +1,70 @@
+#!/bin/sh
+# JimmyOS: 32-bit (ARMHF) programs on the libmali GPU setting.
+#
+#   jimmyos-armhf-gpu bind|unbind
+#
+# Zlyme's 32-bit graphics are Mesa/Panfrost only, so on the default
+# libmali setting a 32-bit port gets no EGL. gpudriver gives 64-bit
+# programs the Mali blob by bind-mounting it over the real files behind
+# Mesa's libEGL.so.1, libGLESv1_CM.so.1, libGLESv2.so.2 and libgbm.so.1.
+# This does the same for the 32-bit side with the matching 32-bit blob
+# (same JeffyCN/mirrors commit and DDK as the 64-bit one), so a 32-bit
+# port loads one libmali object for EGL, GLES and GBM. What is bound is
+# mali/libjimmyos-mali.so (jimmyos/armhf-mali/mali-gap.c): it needs the
+# unchanged blob as libmali.so.1, so every symbol comes from the blob,
+# and it makes the blob's 64K-page loader gap readable on this 4K-page
+# kernel (the shader compiler reads into it). gpudriver calls
+# "bind" on libmali and "unbind" on Panfrost (jimmyos-patch-root.py), so
+# Panfrost mode and every 64-bit program stay exactly as Zlyme ships them.
+#
+# A card file /storage/.config/zlyme/armhf-gpu that says "mesa" keeps the
+# 32-bit side on Mesa, as Zlyme ships it (takes effect at the next start).
+#
+# JIMMYOS_ROOT, JIMMYOS_STORAGE and JIMMYOS_PROC_MOUNTS are test seams.
+
+ROOT=${JIMMYOS_ROOT:-}
+DIR=$ROOT/usr/lib/zlyme-armhf
+BLOB=$DIR/mali/libmali-bifrost-g52-g29p1.so
+LIB=$DIR/mali/libjimmyos-mali.so
+LINKS="libEGL.so.1 libGLESv1_CM.so.1 libGLESv2.so.2 libgbm.so.1"
+FLAG=${JIMMYOS_STORAGE:-/storage}/.config/zlyme/armhf-gpu
+PROC_MOUNTS=${JIMMYOS_PROC_MOUNTS:-/proc/mounts}
+
+mounted_on() {
+	awk -v p="$1" '$2 == p { found = 1 } END { exit !found }' "$PROC_MOUNTS"
+}
+
+unbind() {
+	for link in $LINKS; do
+		real=$(readlink -f "$DIR/$link" 2>/dev/null) || continue
+		[ -n "$real" ] || continue
+		n=0
+		while mounted_on "$real" && [ "$n" -lt 4 ]; do
+			umount "$real" 2>/dev/null || umount -l "$real" 2>/dev/null || break
+			n=$((n + 1))
+		done
+	done
+}
+
+bind() {
+	unbind
+	want=""
+	if [ -r "$FLAG" ]; then
+		want=$(tr -d ' \t\r\n' < "$FLAG")
+	fi
+	[ "$want" = mesa ] && return 0
+	[ -f "$BLOB" ] && [ -f "$LIB" ] && [ -e "$DIR/mali/libmali.so.1" ] || return 0
+	for link in $LINKS; do
+		[ -e "$DIR/$link" ] || continue
+		real=$(readlink -f "$DIR/$link" 2>/dev/null) || continue
+		[ -n "$real" ] || continue
+		mount --bind "$LIB" "$real" 2>/dev/null || true
+	done
+}
+
+case "${1:-}" in
+	bind) bind ;;
+	unbind) unbind ;;
+	*) echo "usage: jimmyos-armhf-gpu bind|unbind" >&2; exit 2 ;;
+esac
+exit 0

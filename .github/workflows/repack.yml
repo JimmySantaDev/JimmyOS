@@ -15,6 +15,10 @@ on:
         description: Republish if this tag was already repacked (deletes the old JimmyOS release)
         type: boolean
         default: false
+      publish:
+        description: Publish the release (off = repack and check only, nothing is published)
+        type: boolean
+        default: true
   schedule:
     - cron: "17 9 * * *"
 
@@ -70,7 +74,7 @@ jobs:
 
       - name: Install tools
         if: steps.up.outputs.skip != 'true'
-        run: sudo apt-get update -q && sudo apt-get install -y -q squashfs-tools mtools fdisk zopfli
+        run: sudo apt-get update -q && sudo apt-get install -y -q squashfs-tools mtools fdisk zopfli gcc-arm-linux-gnueabihf
 
       - name: Download upstream release
         if: steps.up.outputs.skip != 'true'
@@ -86,8 +90,16 @@ jobs:
         if: steps.up.outputs.skip != 'true'
         run: bash scripts/jimmyos-repack.sh upstream out "$GITHUB_REPOSITORY"
 
+      - name: Show the result without publishing
+        if: steps.up.outputs.skip != 'true' && inputs.publish == false
+        run: |
+          set -euo pipefail
+          ls -l out
+          cat out/*.tar.sha256
+          echo "Not published (publish=false)."
+
       - name: Publish
-        if: steps.up.outputs.skip != 'true'
+        if: steps.up.outputs.skip != 'true' && inputs.publish != false
         env:
           TAG: ${{ steps.up.outputs.tag }}
           NAME: ${{ steps.up.outputs.name }}

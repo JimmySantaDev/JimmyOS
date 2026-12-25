@@ -20,8 +20,15 @@
 #   - the JimmyOS menu changes in jimmyos/ (colors, Ports first on the
 #     main menu, gift-ready and battery defaults); see jimmyos/README.md
 #   - scripts/jimmyos-patch-root.py: higher CPU and memory floors for
-#     demanding systems and ports, and Settings -> Update offering a
-#     JimmyOS-only change on the same Zlyme version
+#     demanding systems and ports, Settings -> Update offering a
+#     JimmyOS-only change on the same Zlyme version, and the 32-bit GPU
+#     hook in gpudriver
+#   - the 32-bit Mali blob that hook uses, from the same JeffyCN/mirrors
+#     commit as Zlyme's 64-bit one, with its ARM licence, in
+#     /usr/lib/zlyme-armhf/mali/ (jimmyos/README.md)
+#   - tools PortMaster ports expect from the OS and Zlyme does not ship:
+#     zip and rsync (port patch scripts) and a 32-bit libpng16 (32-bit
+#     ports), from pinned Ubuntu packages with their copyright files
 #   - the gamepad driver is replaced with jimmyos/driver/, which drops
 #     false jumps of the left stick
 #   - the OTA tar, its sha256, release-manifest.json, zlyme.img and
@@ -112,6 +119,104 @@ sudo test -f "$nui/paks/Tools/PortMaster.pak/launch.sh" || {
 (cd "$jroot" && find . -type f) | while IFS= read -r f; do
 	sudo install -D -o 0 -g 0 -m "$(stat -c %a "$jroot/$f")" "$jroot/$f" "$work/root/${f#./}"
 done
+# 32-bit Mali blob for jimmyos-armhf-gpu. Same commit, DDK and ARM
+# licence as the 64-bit blob in Zlyme's libmali recipe. The licence asks
+# that a copy of it go with any redistribution, so it sits next to it.
+mali_commit=4233031d818e97a19e8a9cdbbd5c15795ededd93
+mali_url=https://raw.githubusercontent.com/JeffyCN/mirrors/$mali_commit
+mali_dir=$work/root/usr/lib/zlyme-armhf/mali
+sudo test -d "$work/root/usr/lib/zlyme-armhf" || {
+	echo "repack: squashfs has no usr/lib/zlyme-armhf" >&2; exit 1; }
+curl -fsSL --retry 3 -o "$work/libmali-armhf.so" \
+	"$mali_url/lib/arm-linux-gnueabihf/libmali-bifrost-g52-g29p1.so"
+curl -fsSL --retry 3 -o "$work/mali-eula.txt" "$mali_url/END_USER_LICENCE_AGREEMENT.txt"
+(cd "$work" && sha256sum -c --quiet - <<'SUMS'
+6c7ac4257032ade760091164d4957b248ebcd64dd1ef4ac4b51a8985333f504c  libmali-armhf.so
+a78acc73de9909efb879800d4daa4640c4aaa55cd751238a133954aba15e4285  mali-eula.txt
+SUMS
+) || { echo "repack: 32-bit Mali blob or its licence did not match" >&2; exit 1; }
+sudo install -D -o 0 -g 0 -m 0755 "$work/libmali-armhf.so" "$mali_dir/libmali-bifrost-g52-g29p1.so"
+sudo install -D -o 0 -g 0 -m 0644 "$work/mali-eula.txt" "$mali_dir/END_USER_LICENCE_AGREEMENT.txt"
+rm -f "$work/libmali-armhf.so" "$work/mali-eula.txt"
+# The library jimmyos-armhf-gpu binds over the 32-bit EGL/GLES/GBM files
+# (jimmyos/armhf-mali/mali-gap.c). Linked against a stub with the blob's
+# SONAME, so it needs libmali.so.1, found through its RUNPATH.
+gap=$work/mali-gap
+mkdir -p "$gap"
+echo 'int jimmyos_mali_stub;' > "$gap/stub.c"
+arm-linux-gnueabihf-gcc -shared -fPIC -o "$gap/libmali.so.1" -Wl,-soname,libmali.so.1 "$gap/stub.c"
+arm-linux-gnueabihf-gcc -shared -fPIC -O2 -Wall -Werror -o "$gap/libjimmyos-mali.so" \
+	"$ROOT/jimmyos/armhf-mali/mali-gap.c" -Wl,--no-as-needed -L"$gap" -l:libmali.so.1 \
+	-Wl,-rpath,/usr/lib/zlyme-armhf/mali -Wl,--enable-new-dtags
+readelf -dW "$gap/libjimmyos-mali.so" > "$gap/dyn"
+grep -q 'NEEDED.*\[libmali\.so\.1\]' "$gap/dyn" && grep -q 'RUNPATH.*\[/usr/lib/zlyme-armhf/mali\]' "$gap/dyn" || {
+	echo "repack: libjimmyos-mali.so does not need libmali.so.1 through its RUNPATH" >&2; exit 1; }
+sudo install -D -o 0 -g 0 -m 0755 "$gap/libjimmyos-mali.so" "$mali_dir/libjimmyos-mali.so"
+sudo ln -sfn libmali-bifrost-g52-g29p1.so "$mali_dir/libmali.so.1"
+rm -rf "$gap"
+# Tools PortMaster ports expect from the OS (jimmyos/README.md): zip and
+# rsync for port patch scripts, and the 32-bit libpng16 that 32-bit ports
+# such as AM2R's gmloader link. Ubuntu 26.04 (resolute) release pocket,
+# which does not change after release; Zlyme's glibc is newer than the
+# 2.38 they need. rsync also needs libacl and libxxhash, which Zlyme
+# lacks; its other libraries are in Zlyme. A file Zlyme already ships is
+# kept. Each package's copyright file goes in /usr/share/licenses, with
+# SOURCES.txt naming the matching Ubuntu source packages.
+deb_url=http://ports.ubuntu.com/ubuntu-ports/pool/main
+debs=$work/debs
+mkdir -p "$debs"
+for p in z/zip/zip_3.0-15ubuntu3_arm64.deb r/rsync/rsync_3.4.1+ds1-7_arm64.deb \
+	a/acl/libacl1_2.3.2-2_arm64.deb x/xxhash/libxxhash0_0.8.3-2build1_arm64.deb \
+	libp/libpng1.6/libpng16-16t64_1.6.57-1_armhf.deb; do
+	curl -fsSL --retry 3 -o "$debs/${p##*/}" "$deb_url/$p"
+done
+(cd "$debs" && sha256sum -c --quiet - <<'SUMS'
+aaabbddbc9921c51de56dd221c36d3f32a36e755bffac1caff4c9e6a7c035c8b  zip_3.0-15ubuntu3_arm64.deb
+f283ac0ccba8ef66095640f62cff1ac512486aec7fd47217c84b530596e67370  rsync_3.4.1+ds1-7_arm64.deb
+ac01c2baa155198aec7431e774c6101249969f0df444943fa2c9e6be63893e13  libacl1_2.3.2-2_arm64.deb
+f42050b57b43fdccb5ce91684cf7dafd01a2d9e38119c2643c718b3fb3607efd  libxxhash0_0.8.3-2build1_arm64.deb
+6da39c1fe524165856e8cbbe4e24a2672dc49fb065d7a07df125084cd5e57481  libpng16-16t64_1.6.57-1_armhf.deb
+SUMS
+) || { echo "repack: a port tool package did not match" >&2; exit 1; }
+for d in "$debs"/*.deb; do
+	n=${d##*/}; n=${n%%_*}
+	mkdir -p "$debs/$n"
+	dpkg-deb -x "$d" "$debs/$n"
+done
+# put SRC DST [LINK]: install unless Zlyme has the file; LINK is the SONAME.
+put() {
+	if sudo test -e "$work/root/${3:-$2}"; then
+		echo "repack: Zlyme already has /${3:-$2}, keeping it"
+		return 0
+	fi
+	sudo install -D -o 0 -g 0 -m 0755 "$debs/$1" "$work/root/$2"
+	[ -z "${3:-}" ] || sudo ln -s "${2##*/}" "$work/root/$3"
+	printf '%s %s %s\n' "$(sha256sum < "$debs/$1" | cut -d' ' -f1)" "$2" "${3:--}" >> "$work/tools"
+}
+: > "$work/tools"
+put zip/usr/bin/zip usr/bin/zip
+put rsync/usr/bin/rsync usr/bin/rsync
+put libacl1/usr/lib/aarch64-linux-gnu/libacl.so.1.1.2302 usr/lib/libacl.so.1.1.2302 usr/lib/libacl.so.1
+put libxxhash0/usr/lib/aarch64-linux-gnu/libxxhash.so.0.8.3 usr/lib/libxxhash.so.0.8.3 usr/lib/libxxhash.so.0
+put libpng16-16t64/usr/lib/arm-linux-gnueabihf/libpng16.so.16.57.0 \
+	usr/lib/zlyme-armhf/libpng16.so.16.57.0 usr/lib/zlyme-armhf/libpng16.so.16
+lic=$work/root/usr/share/licenses/jimmyos-port-tools
+for n in zip rsync libacl1 libxxhash0 libpng16-16t64; do
+	sudo install -D -o 0 -g 0 -m 0644 "$debs/$n/usr/share/doc/$n/copyright" "$lic/$n/copyright"
+done
+sudo tee "$lic/SOURCES.txt" >/dev/null <<'SRC'
+These programs and libraries are unchanged Ubuntu 26.04 (resolute) binary
+packages. Each one's licence is in its folder here. The matching source
+packages, under http://archive.ubuntu.com/ubuntu/pool/main/ and on
+https://launchpad.net/ubuntu/+source/<name>/<version>:
+
+  /usr/bin/zip                             zip 3.0-15ubuntu3 (z/zip/)
+  /usr/bin/rsync                           rsync 3.4.1+ds1-7 (r/rsync/)
+  /usr/lib/libacl.so.1                     acl 2.3.2-2 (a/acl/)
+  /usr/lib/libxxhash.so.0                  xxhash 0.8.3-2build1 (x/xxhash/)
+  /usr/lib/zlyme-armhf/libpng16.so.16      libpng1.6 1.6.57-1 (libp/libpng1.6/)
+SRC
+sudo rm -rf "$debs"
 sudo python3 "$ROOT/scripts/jimmyos-patch-root.py" "$work/root"
 # Gamepad driver without the false left stick jumps. It fits one kernel
 # build only, so it replaces exactly the Zlyme driver it was made from.
@@ -152,6 +257,10 @@ unsquashfs -cat "$work/zlyme.new" usr/share/zlyme/github-repo > "$chk/github-rep
 unsquashfs -cat "$work/zlyme.new" usr/share/zlyme/splash.rgb565 > "$chk/splash.rgb565"
 unsquashfs -cat "$work/zlyme.new" usr/sbin/nextui-session > "$chk/nextui-session"
 unsquashfs -cat "$work/zlyme.new" usr/share/nextui/res/palettes/JimmyOS.txt > "$chk/palette"
+unsquashfs -cat "$work/zlyme.new" usr/sbin/gpudriver > "$chk/gpudriver"
+unsquashfs -cat "$work/zlyme.new" usr/lib/zlyme-armhf/mali/libmali-bifrost-g52-g29p1.so > "$chk/libmali-armhf"
+unsquashfs -lls "$work/zlyme.new" > "$chk/links"
+unsquashfs -cat "$work/zlyme.new" usr/sbin/jimmyos-armhf-gpu > "$chk/armhf-gpu"
 grep -q '^Compression zstd' "$chk/super" || { echo "repack: new squashfs is not zstd" >&2; exit 1; }
 [ "$(cat "$chk/github-repo")" = "$repo" ] || {
 	echo "repack: github-repo did not land in the new squashfs" >&2; exit 1; }
@@ -166,6 +275,36 @@ grep -q 'paks/Tools/PortMaster.pak/launch.sh' "$chk/list" || {
 if grep -qE 'paks/Emus/PORTMASTER\.pak|artbook/system/\(PORTMASTER\)' "$chk/list"; then
 	echo "repack: an old PORTMASTER entry is in the new squashfs" >&2; exit 1
 fi
+[ "$(grep -c '/usr/sbin/jimmyos-armhf-gpu \(bind\|unbind\)$' "$chk/gpudriver")" = 2 ] || {
+	echo "repack: gpudriver has no 32-bit GPU hook" >&2; exit 1; }
+[ "$(sha256sum < "$chk/libmali-armhf" | cut -d' ' -f1)" = 6c7ac4257032ade760091164d4957b248ebcd64dd1ef4ac4b51a8985333f504c ] || {
+	echo "repack: 32-bit Mali blob did not land in the new squashfs" >&2; exit 1; }
+grep -q 'usr/lib/zlyme-armhf/mali/END_USER_LICENCE_AGREEMENT.txt$' "$chk/list" || {
+	echo "repack: the Mali licence did not land next to the 32-bit blob" >&2; exit 1; }
+grep -q 'usr/lib/zlyme-armhf/mali/libjimmyos-mali.so$' "$chk/list" || {
+	echo "repack: libjimmyos-mali.so did not land in the new squashfs" >&2; exit 1; }
+grep -q '/usr/lib/zlyme-armhf/mali/libmali.so.1 -> libmali-bifrost-g52-g29p1.so$' "$chk/links" || {
+	echo "repack: mali/libmali.so.1 does not point at the 32-bit blob" >&2; exit 1; }
+grep -q '^LIB=\$DIR/mali/libjimmyos-mali.so$' "$chk/armhf-gpu" || {
+	echo "repack: jimmyos-armhf-gpu does not bind libjimmyos-mali.so" >&2; exit 1; }
+grep -q 'usr/sbin/jimmyos-armhf-gpu$' "$chk/list" || {
+	echo "repack: jimmyos-armhf-gpu did not land in the new squashfs" >&2; exit 1; }
+# Each port tool is in the new root, either ours (same SHA-256 as the
+# package file, SONAME link in place) or one Zlyme already had.
+for f in usr/bin/zip usr/bin/rsync usr/lib/libacl.so.1 usr/lib/libxxhash.so.0 \
+	usr/lib/zlyme-armhf/libpng16.so.16; do
+	grep -q "/$f\( ->.*\)\?\$" "$chk/links" || {
+		echo "repack: /$f is missing from the new squashfs" >&2; exit 1; }
+done
+while read -r sum f link; do
+	unsquashfs -cat "$work/zlyme.new" "$f" > "$chk/tool"
+	[ "$(sha256sum < "$chk/tool" | cut -d' ' -f1)" = "$sum" ] || {
+		echo "repack: /$f did not land in the new squashfs" >&2; exit 1; }
+	[ "$link" = - ] || grep -q "/$link -> ${f##*/}\$" "$chk/links" || {
+		echo "repack: /$link does not point at ${f##*/}" >&2; exit 1; }
+done < "$work/tools"
+grep -q 'usr/share/licenses/jimmyos-port-tools/SOURCES.txt$' "$chk/list" || {
+	echo "repack: the port tool licences did not land in the new squashfs" >&2; exit 1; }
 rm -rf "$chk"
 unsquashfs -cat "$work/zlyme.new" "${pad#"$work/root/"}" | cmp -s - "$ROOT/jimmyos/driver/miyoo-flip-gamepad.ko" || {
 	echo "repack: gamepad driver did not land in the new squashfs" >&2; exit 1; }

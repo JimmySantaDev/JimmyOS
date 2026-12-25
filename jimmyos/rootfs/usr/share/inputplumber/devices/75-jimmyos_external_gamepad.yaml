@@ -1,0 +1,21 @@
+# Every other external pad, such as a PS5 DualSense. Same match as Zlyme's
+# 80-zlyme_external_gamepad.yaml, read first, with the button map added.
+version: 1
+kind: CompositeDevice
+name: External Gamepad
+matches: []
+maximum_sources: 1
+options:
+  auto_manage: false
+  persist: false
+source_devices:
+  - group: gamepad
+    capability_map_id: jimmyos_external
+    udev:
+      properties:
+        - name: ID_INPUT_JOYSTICK
+          value: "1"
+      sys_name: "event*"
+      subsystem: input
+target_devices:
+  - xb360

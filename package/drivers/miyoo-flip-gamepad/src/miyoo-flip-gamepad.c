@@ -27,7 +27,8 @@
  *
  * JimmyOS: false jumps of the left stick are dropped as each frame
  * arrives (mf_glitch.h), so raw_axes, calibration, and ABS output never
- * see them. The glitch attribute counts them.
+ * see them. The glitch attribute counts them. Writing 0 to it turns the
+ * filter off, 1 turns it on (the default).
  */
 
 #include <linux/device.h>
@@ -167,6 +168,7 @@ struct mf_pad {
 	u8 deadzone_left;
 	u8 deadzone_right;
 	struct mf_glitch glitch_left;
+	bool glitch_off;
 	u8 frame[MF_FRAME_LEN];
 	u8 frame_len;
 	unsigned long boot_first_jiffies;
@@ -476,6 +478,8 @@ static void mf_unglitch_left(struct mf_pad *pad, u8 raw[MF_AXES])
 	const struct mf_axis *ay = &pad->axis[MF_YL];
 	int x = raw[MF_XL], y = raw[MF_YL];
 
+	if (pad->glitch_off)
+		return;
 	mf_glitch_filter(&pad->glitch_left, &x, &y,
 			 ax->runtime_zero, ax->max, ay->runtime_zero, ay->max);
 	raw[MF_XL] = x;
@@ -963,16 +967,35 @@ static ssize_t glitch_show(struct device *dev,
 	struct mf_pad *pad = dev_get_drvdata(dev);
 	struct mf_glitch g;
 	unsigned long flags;
+	bool off;
 
 	spin_lock_irqsave(&pad->lock, flags);
 	g = pad->glitch_left;
+	off = pad->glitch_off;
 	spin_unlock_irqrestore(&pad->lock, flags);
 
 	return sysfs_emit(buf,
-		"corners=%u longest_frames=%u last_XL=%d last_YL=%d singles=%u\n",
-		g.corners, g.longest, g.worst_x, g.worst_y, g.singles);
+		"filter=%s corners=%u longest_frames=%u last_XL=%d last_YL=%d singles=%u\n",
+		off ? "off" : "on", g.corners, g.longest, g.worst_x, g.worst_y, g.singles);
 }
-static DEVICE_ATTR_RO(glitch);
+
+static ssize_t glitch_store(struct device *dev,
+			    struct device_attribute *attr,
+			    const char *buf, size_t count)
+{
+	struct mf_pad *pad = dev_get_drvdata(dev);
+	unsigned long flags;
+	bool on;
+
+	if (kstrtobool(buf, &on))
+		return -EINVAL;
+	spin_lock_irqsave(&pad->lock, flags);
+	pad->glitch_off = !on;
+	memset(&pad->glitch_left, 0, sizeof(pad->glitch_left));
+	spin_unlock_irqrestore(&pad->lock, flags);
+	return count;
+}
+static DEVICE_ATTR_RW(glitch);
 
 static int mf_token_u8(const char **pp, int *out)
 {

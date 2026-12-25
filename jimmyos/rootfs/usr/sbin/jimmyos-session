@@ -7,6 +7,13 @@ STORAGE=${JIMMYOS_STORAGE:-/storage}
 SHARE=${JIMMYOS_SHARE:-/usr/share/nextui}
 PLAT=my355
 
+# Left stick jump filter: on, unless the card says off.
+if [ "$(tr -d ' \t\r\n' < "$STORAGE/.config/zlyme/stick-filter" 2>/dev/null)" = off ]; then
+	for f in "${JIMMYOS_PAD_SYS:-/sys/bus/serial/drivers/miyoo-flip-gamepad}"/*/glitch; do
+		[ -w "$f" ] && echo 0 > "$f"
+	done
+fi
+
 # Ports first on the main menu. The "000) " alias sorts it ahead of the
 # systems and is not shown on screen. A map line of the person's own for
 # that folder is left alone.

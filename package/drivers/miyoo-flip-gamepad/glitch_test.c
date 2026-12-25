@@ -74,7 +74,7 @@ int main(void)
 		for (d = 0; d < 36; d++)
 			for (s = 0; s < 4; s++) {
 				static const int to[][2] = {
-					{ 255, 255 }, { 250, 254 }, { 230, 245 }, { 255, 240 } };
+					{ 255, 255 }, { 250, 254 }, { 245, 245 }, { 255, 248 } };
 				static const double sp[] = { 0, 0.05, 0.1, -0.1 };
 				static const double rr[] = { 0, 0.5, 1.0 };
 				int k;
@@ -157,6 +157,51 @@ int main(void)
 			feed(&g, &x, &y);
 		}
 		CHECK(x == 223 && y == 239, "slow corner blocked");
+	}
+
+	/*
+	 * Down-right held on purpose. On a round opening the diagonal is
+	 * about 71% per axis and arrives at once however fast it is. If the
+	 * opening were square, a flick to the full corner is late by 0.3 s
+	 * and then holds.
+	 */
+	for (len = 1; len <= 6; len++) {
+		struct mf_glitch g = { 0 };
+		int i, x = 0, y = 0, held = 0;
+
+		for (i = 1; i <= 400; i++) {
+			pos(i < len ? (double)i / len : 1, M_PI / 4, &x, &y);
+			feed(&g, &x, &y);
+			held += x > ZX + 60 && y > ZY + 50;
+		}
+		CHECK(held >= 400 - len - 1, "round hold len %d: %d", len, held);
+
+		memset(&g, 0, sizeof(g));
+		for (i = 1, held = 0; i <= 400; i++) {
+			x = i < len ? ZX + 120 * i / len : 223;
+			y = i < len ? ZY + 100 * i / len : 239;
+			feed(&g, &x, &y);
+			held += x == 223 && y == 239;
+		}
+		CHECK(held >= 400 - len - MF_GL_DOUBT - 1, "square hold len %d: %d", len, held);
+	}
+
+	/* A doubtful corner (below the rail) is dropped while it is short. */
+	for (len = 1; len <= MF_GL_DOUBT; len++)
+		CHECK(!snap(0.7, 1.0, 0.05, len, 215, 230, &rec), "doubt len %d", len);
+
+	/* A long snap that fades out through the doubtful range. */
+	{
+		struct mf_glitch g = { 0 };
+		static const int fade[][2] = { { 240, 238 }, { 226, 231 }, { 180, 190 }, { 140, 160 } };
+		int i, x, y;
+
+		for (i = 0; i < 104; i++) {
+			x = i < 100 ? 255 : fade[i - 100][0];
+			y = i < 100 ? 255 : fade[i - 100][1];
+			feed(&g, &x, &y);
+			CHECK(mf_gl_step(x, y, ZX, ZY) <= MF_GL_JUMP, "fade frame %d: %d,%d", i, x, y);
+		}
 	}
 
 	/* Snap in progress at power-on. */
