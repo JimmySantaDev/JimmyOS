@@ -31,6 +31,11 @@ TV output (usr/sbin/nextui-session):
   then set each time the menu starts while a TV is connected, and cleared
   otherwise. The menu restarts when the cable is plugged in or pulled, so
   it follows. Deleting the file goes back to Zlyme's normal output.
+
+32-bit graphics (usr/sbin/gpudriver):
+  On the libmali setting gpudriver also runs jimmyos-armhf-gpu bind,
+  which gives 32-bit programs the matching 32-bit Mali blob, and on
+  Panfrost it runs jimmyos-armhf-gpu unbind. See that script.
 """
 import sys
 from pathlib import Path
@@ -38,6 +43,7 @@ from pathlib import Path
 GOVERNORS = ("usr/sbin/zlyme-governor", "usr/share/nextui/bin/governor.sh")
 UPDATER = "usr/share/zlyme/github-release.py"
 SESSION = "usr/sbin/nextui-session"
+GPUDRIVER = "usr/sbin/gpudriver"
 
 GOVERNOR_EDITS = (
     (
@@ -78,6 +84,26 @@ SESSION_EDITS = (
     ),
 )
 
+GPUDRIVER_EDITS = (
+    (
+        "\t\tmodprobe mali_kbase 2>/dev/null || true\n"
+        "\t\tbind_mali_libs\n"
+        "\t\techo libmali\n",
+        "\t\tmodprobe mali_kbase 2>/dev/null || true\n"
+        "\t\tbind_mali_libs\n"
+        "\t\t# JimmyOS: 32-bit programs get the matching 32-bit blob.\n"
+        "\t\t[ -x /usr/sbin/jimmyos-armhf-gpu ] && /usr/sbin/jimmyos-armhf-gpu bind\n"
+        "\t\techo libmali\n",
+    ),
+    (
+        "\t\tunbind_mali_libs\n"
+        "\t\tmodprobe -r mali_kbase 2>/dev/null || true\n",
+        "\t\tunbind_mali_libs\n"
+        "\t\t[ -x /usr/sbin/jimmyos-armhf-gpu ] && /usr/sbin/jimmyos-armhf-gpu unbind\n"
+        "\t\tmodprobe -r mali_kbase 2>/dev/null || true\n",
+    ),
+)
+
 
 def die(msg):
     sys.stderr.write("patch-root: %s\n" % msg)
@@ -110,7 +136,9 @@ def main():
     path.write_text(apply(path, UPDATER_EDITS), encoding="utf-8")
     path = root / SESSION
     path.write_text(apply(path, SESSION_EDITS), encoding="utf-8")
-    print("patch-root: DS governor floor, updater match rule and TV trial switch patched")
+    path = root / GPUDRIVER
+    path.write_text(apply(path, GPUDRIVER_EDITS), encoding="utf-8")
+    print("patch-root: DS governor floor, updater match rule, TV trial switch and 32-bit GPU hook patched")
 
 
 if __name__ == "__main__":

@@ -23,8 +23,20 @@ release. Nothing here needs a firmware build.
 - `usr/share/inputplumber/`: button maps for external controllers, so each
   button does what the Flip button in the same place does, and ZL/ZR work
   on a Switch Pro Controller.
+- `usr/sbin/jimmyos-armhf-gpu`: 32-bit ports on the default libmali GPU
+  setting. Zlyme's 32-bit graphics are Mesa/Panfrost only, so on libmali
+  a 32-bit port gets no EGL. On libmali, gpudriver now also bind-mounts
+  the matching 32-bit Mali blob over the files behind the 32-bit
+  `libEGL.so.1`, `libGLESv1_CM.so.1`, `libGLESv2.so.2` and `libgbm.so.1`,
+  the way Zlyme does for 64-bit programs. Panfrost mode and 64-bit
+  programs are unchanged. A card file `.config/zlyme/armhf-gpu` that
+  says `mesa` turns it off at the next start.
+
+The repack downloads that blob from the same JeffyCN/mirrors commit as
+Zlyme's 64-bit one (checked by SHA-256) and puts it, with ARM's licence,
+in `/usr/lib/zlyme-armhf/mali/`.
 
 `scripts/jimmyos-patch-root.py` edits Zlyme scripts in place: the CPU
-governor (a higher floor for Nintendo DS), the updater's match rule, and
-`nextui-session` (an optional 720p TV mode, off unless switched on).
-Its docstring has the details.
+governor (a higher floor for Nintendo DS), the updater's match rule,
+`nextui-session` (an optional 720p TV mode, off unless switched on), and
+gpudriver (the 32-bit GPU hook). Its docstring has the details.

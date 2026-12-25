@@ -20,8 +20,12 @@
 #   - the JimmyOS menu changes in jimmyos/ (colors, Ports first on the
 #     main menu, gift-ready and battery defaults); see jimmyos/README.md
 #   - scripts/jimmyos-patch-root.py: higher CPU and memory floors for
-#     demanding systems and ports, and Settings -> Update offering a
-#     JimmyOS-only change on the same Zlyme version
+#     demanding systems and ports, Settings -> Update offering a
+#     JimmyOS-only change on the same Zlyme version, and the 32-bit GPU
+#     hook in gpudriver
+#   - the 32-bit Mali blob that hook uses, from the same JeffyCN/mirrors
+#     commit as Zlyme's 64-bit one, with its ARM licence, in
+#     /usr/lib/zlyme-armhf/mali/ (jimmyos/README.md)
 #   - the OTA tar, its sha256, release-manifest.json, zlyme.img and
 #     zlyme.img.sha256 are rewritten to match
 set -euo pipefail
@@ -110,6 +114,25 @@ sudo test -f "$nui/paks/Tools/PortMaster.pak/launch.sh" || {
 (cd "$jroot" && find . -type f) | while IFS= read -r f; do
 	sudo install -D -o 0 -g 0 -m "$(stat -c %a "$jroot/$f")" "$jroot/$f" "$work/root/${f#./}"
 done
+# 32-bit Mali blob for jimmyos-armhf-gpu. Same commit, DDK and ARM
+# licence as the 64-bit blob in Zlyme's libmali recipe. The licence asks
+# that a copy of it go with any redistribution, so it sits next to it.
+mali_commit=4233031d818e97a19e8a9cdbbd5c15795ededd93
+mali_url=https://raw.githubusercontent.com/JeffyCN/mirrors/$mali_commit
+mali_dir=$work/root/usr/lib/zlyme-armhf/mali
+sudo test -d "$work/root/usr/lib/zlyme-armhf" || {
+	echo "repack: squashfs has no usr/lib/zlyme-armhf" >&2; exit 1; }
+curl -fsSL --retry 3 -o "$work/libmali-armhf.so" \
+	"$mali_url/lib/arm-linux-gnueabihf/libmali-bifrost-g52-g29p1.so"
+curl -fsSL --retry 3 -o "$work/mali-eula.txt" "$mali_url/END_USER_LICENCE_AGREEMENT.txt"
+(cd "$work" && sha256sum -c --quiet - <<'SUMS'
+6c7ac4257032ade760091164d4957b248ebcd64dd1ef4ac4b51a8985333f504c  libmali-armhf.so
+a78acc73de9909efb879800d4daa4640c4aaa55cd751238a133954aba15e4285  mali-eula.txt
+SUMS
+) || { echo "repack: 32-bit Mali blob or its licence did not match" >&2; exit 1; }
+sudo install -D -o 0 -g 0 -m 0755 "$work/libmali-armhf.so" "$mali_dir/libmali-bifrost-g52-g29p1.so"
+sudo install -D -o 0 -g 0 -m 0644 "$work/mali-eula.txt" "$mali_dir/END_USER_LICENCE_AGREEMENT.txt"
+rm -f "$work/libmali-armhf.so" "$work/mali-eula.txt"
 sudo python3 "$ROOT/scripts/jimmyos-patch-root.py" "$work/root"
 sudo test -f "$work/root/usr/share/zoneinfo/America/Toronto" || {
 	echo "repack: squashfs has no America/Toronto zone for the default clock" >&2; exit 1; }
@@ -140,6 +163,8 @@ unsquashfs -cat "$work/zlyme.new" usr/share/zlyme/github-repo > "$chk/github-rep
 unsquashfs -cat "$work/zlyme.new" usr/share/zlyme/splash.rgb565 > "$chk/splash.rgb565"
 unsquashfs -cat "$work/zlyme.new" usr/sbin/nextui-session > "$chk/nextui-session"
 unsquashfs -cat "$work/zlyme.new" usr/share/nextui/res/palettes/JimmyOS.txt > "$chk/palette"
+unsquashfs -cat "$work/zlyme.new" usr/sbin/gpudriver > "$chk/gpudriver"
+unsquashfs -cat "$work/zlyme.new" usr/lib/zlyme-armhf/mali/libmali-bifrost-g52-g29p1.so > "$chk/libmali-armhf"
 grep -q '^Compression zstd' "$chk/super" || { echo "repack: new squashfs is not zstd" >&2; exit 1; }
 [ "$(cat "$chk/github-repo")" = "$repo" ] || {
 	echo "repack: github-repo did not land in the new squashfs" >&2; exit 1; }
@@ -154,6 +179,14 @@ grep -q 'paks/Tools/PortMaster.pak/launch.sh' "$chk/list" || {
 if grep -qE 'paks/Emus/PORTMASTER\.pak|artbook/system/\(PORTMASTER\)' "$chk/list"; then
 	echo "repack: an old PORTMASTER entry is in the new squashfs" >&2; exit 1
 fi
+[ "$(grep -c '/usr/sbin/jimmyos-armhf-gpu \(bind\|unbind\)$' "$chk/gpudriver")" = 2 ] || {
+	echo "repack: gpudriver has no 32-bit GPU hook" >&2; exit 1; }
+[ "$(sha256sum < "$chk/libmali-armhf" | cut -d' ' -f1)" = 6c7ac4257032ade760091164d4957b248ebcd64dd1ef4ac4b51a8985333f504c ] || {
+	echo "repack: 32-bit Mali blob did not land in the new squashfs" >&2; exit 1; }
+grep -q 'usr/lib/zlyme-armhf/mali/END_USER_LICENCE_AGREEMENT.txt$' "$chk/list" || {
+	echo "repack: the Mali licence did not land next to the 32-bit blob" >&2; exit 1; }
+grep -q 'usr/sbin/jimmyos-armhf-gpu$' "$chk/list" || {
+	echo "repack: jimmyos-armhf-gpu did not land in the new squashfs" >&2; exit 1; }
 rm -rf "$chk"
 mv "$work/zlyme.new" "$ota/zlyme"
 echo "repack: root $(wc -c < "$ota/zlyme") bytes, zstd level $level, block $block"
