@@ -22,6 +22,8 @@
 #   - scripts/jimmyos-patch-root.py: higher CPU and memory floors for
 #     demanding systems and ports, and Settings -> Update offering a
 #     JimmyOS-only change on the same Zlyme version
+#   - the gamepad driver is replaced with jimmyos/driver/, which drops
+#     false jumps of the left stick
 #   - the OTA tar, its sha256, release-manifest.json, zlyme.img and
 #     zlyme.img.sha256 are rewritten to match
 set -euo pipefail
@@ -108,6 +110,16 @@ sudo test -f "$nui/paks/Tools/PortMaster.pak/launch.sh" || {
 	sudo install -D -o 0 -g 0 -m "$(stat -c %a "$jroot/$f")" "$jroot/$f" "$work/root/${f#./}"
 done
 sudo python3 "$ROOT/scripts/jimmyos-patch-root.py" "$work/root"
+# Gamepad driver without the false left stick jumps. It fits one kernel
+# build only, so it replaces exactly the Zlyme driver it was made from.
+pad=$(sudo find "$work/root/lib/modules" -name miyoo-flip-gamepad.ko)
+sudo test -f "$pad" || { echo "repack: squashfs has no single miyoo-flip-gamepad.ko" >&2; exit 1; }
+[ "$(sudo sha256sum "$pad" | cut -d' ' -f1)" = "$(cat "$ROOT/jimmyos/driver/replaces.sha256")" ] || {
+	echo "repack: this Zlyme release has another gamepad driver; run scripts/jimmyos-build-gamepad.sh" >&2; exit 1; }
+sudo cp --no-preserve=all "$ROOT/jimmyos/driver/miyoo-flip-gamepad.ko" "$pad.new"
+sudo chmod --reference="$pad" "$pad.new"
+sudo chown --reference="$pad" "$pad.new"
+sudo mv "$pad.new" "$pad"
 sudo test -f "$work/root/usr/share/zoneinfo/America/Toronto" || {
 	echo "repack: squashfs has no America/Toronto zone for the default clock" >&2; exit 1; }
 session=$work/root/usr/sbin/nextui-session
@@ -139,6 +151,8 @@ unsquashfs -l "$work/zlyme.new" | grep -q 'paks/Tools/PortMaster.pak/launch.sh' 
 	echo "repack: PortMaster Tool is missing from the new squashfs" >&2; exit 1; }
 unsquashfs -l "$work/zlyme.new" | grep -qE 'paks/Emus/PORTMASTER\.pak|artbook/system/\(PORTMASTER\)' && {
 	echo "repack: an old PORTMASTER entry is in the new squashfs" >&2; exit 1; }
+unsquashfs -cat "$work/zlyme.new" "${pad#"$work/root/"}" | cmp -s - "$ROOT/jimmyos/driver/miyoo-flip-gamepad.ko" || {
+	echo "repack: gamepad driver did not land in the new squashfs" >&2; exit 1; }
 mv "$work/zlyme.new" "$ota/zlyme"
 echo "repack: root $(wc -c < "$ota/zlyme") bytes, zstd level $level, block $block"
 

@@ -24,6 +24,10 @@
  * raw_axes is the stable read-only sample for manual calibration:
  * one locked snapshot, "YL=<n> XL=<n> YR=<n> XR=<n>".
  * The tracer attribute remains a diagnostic and is not a calibration ABI.
+ *
+ * JimmyOS: false jumps of the left stick are dropped as each frame
+ * arrives (mf_glitch.h), so raw_axes, calibration, and ABS output never
+ * see them. The glitch attribute counts them.
  */
 
 #include <linux/device.h>
@@ -43,6 +47,8 @@
 #include <linux/spinlock.h>
 #include <linux/string.h>
 #include <linux/workqueue.h>
+
+#include "mf_glitch.h"
 
 #define MF_NAME			"Miyoo Flip Gamepad"
 #define MF_MAX_BUTTONS		17
@@ -160,6 +166,7 @@ struct mf_pad {
 	int last_abs[MF_AXES];
 	u8 deadzone_left;
 	u8 deadzone_right;
+	struct mf_glitch glitch_left;
 	u8 frame[MF_FRAME_LEN];
 	u8 frame_len;
 	unsigned long boot_first_jiffies;
@@ -463,6 +470,19 @@ static void mf_boot_note(struct mf_pad *pad, const u8 raw[MF_AXES])
 }
 
 /* Caller holds pad->lock. */
+static void mf_unglitch_left(struct mf_pad *pad, u8 raw[MF_AXES])
+{
+	const struct mf_axis *ax = &pad->axis[MF_XL];
+	const struct mf_axis *ay = &pad->axis[MF_YL];
+	int x = raw[MF_XL], y = raw[MF_YL];
+
+	mf_glitch_filter(&pad->glitch_left, &x, &y,
+			 ax->runtime_zero, ax->max, ay->runtime_zero, ay->max);
+	raw[MF_XL] = x;
+	raw[MF_YL] = y;
+}
+
+/* Caller holds pad->lock. */
 static void mf_feed(struct mf_pad *pad, u8 byte)
 {
 	u8 raw[MF_AXES];
@@ -486,6 +506,7 @@ static void mf_feed(struct mf_pad *pad, u8 byte)
 		raw[MF_YL] = pad->frame[1];
 		raw[MF_XR] = pad->frame[4];
 		raw[MF_YR] = pad->frame[3];
+		mf_unglitch_left(pad, raw);
 		mf_boot_note(pad, raw);
 		mf_report_axes(pad, raw);
 		pad->frame_len = 0;
@@ -936,6 +957,23 @@ static ssize_t raw_axes_show(struct device *dev,
 }
 static DEVICE_ATTR_RO(raw_axes);
 
+static ssize_t glitch_show(struct device *dev,
+			   struct device_attribute *attr, char *buf)
+{
+	struct mf_pad *pad = dev_get_drvdata(dev);
+	struct mf_glitch g;
+	unsigned long flags;
+
+	spin_lock_irqsave(&pad->lock, flags);
+	g = pad->glitch_left;
+	spin_unlock_irqrestore(&pad->lock, flags);
+
+	return sysfs_emit(buf,
+		"corners=%u longest_frames=%u last_XL=%d last_YL=%d singles=%u\n",
+		g.corners, g.longest, g.worst_x, g.worst_y, g.singles);
+}
+static DEVICE_ATTR_RO(glitch);
+
 static int mf_token_u8(const char **pp, int *out)
 {
 	const char *s = *pp;
@@ -1211,6 +1249,7 @@ static DEVICE_ATTR_RW(deadzone_right);
 static struct attribute *mf_attrs[] = {
 	&dev_attr_tracer.attr,
 	&dev_attr_raw_axes.attr,
+	&dev_attr_glitch.attr,
 	&dev_attr_deadzone_left.attr,
 	&dev_attr_deadzone_right.attr,
 	&dev_attr_calibration_left.attr,

@@ -23,3 +23,10 @@ release. Nothing here needs a firmware build.
 `scripts/jimmyos-patch-root.py` edits two Zlyme scripts in place: the CPU
 governor (a higher floor for Nintendo DS) and the updater's match rule.
 Its docstring has the details.
+
+`driver/` holds the gamepad driver, built from
+`package/drivers/miyoo-flip-gamepad` by `scripts/jimmyos-build-gamepad.sh`.
+It drops sudden jumps of the left stick to the bottom right corner, which
+the stick hardware can report (seen on Miyoo's stock system too); the rules are in
+`src/mf_glitch.h` and the host test is `glitch_test.c`. The repack stops
+if a Zlyme release brings another driver or kernel: rebuild it then.
