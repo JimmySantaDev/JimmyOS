@@ -25,13 +25,12 @@ Updates (usr/share/zlyme/github-release.py):
 
 TV output (usr/sbin/nextui-session):
   Zlyme has a 720p TV mode behind ZLYME_HDMI_720P=1, unset on a normal
-  boot. Without it each program picks a TV mode itself, often 1080 lines,
-  which is a lot for the RK3566 to fill at speed. JimmyOS sets it each time
-  the menu starts while a TV is connected, and clears it otherwise, so
-  handheld play is unchanged. The menu restarts when the cable is
-  plugged in or pulled, so it follows. The menu and SDL2 games then also
-  switch the Flip's own screen off. A file named jimmyos-tv-stock in
-  /storage/.config/zlyme turns this off.
+  boot. JimmyOS leaves it off, because RetroArch failed with it on an
+  October build and the fix has no recorded retest. To try it, put an
+  empty file named jimmyos-tv-720p in /storage/.config/zlyme. The mode is
+  then set each time the menu starts while a TV is connected, and cleared
+  otherwise. The menu restarts when the cable is plugged in or pulled, so
+  it follows. Deleting the file goes back to Zlyme's normal output.
 """
 import sys
 from pathlib import Path
@@ -69,9 +68,9 @@ UPDATER_EDITS = (
 SESSION_EDITS = (
     (
         "\t_hdmi_sh=${ZLYME_HDMI_SESSION:-/usr/share/zlyme/hdmi-session.sh}\n",
-        "\t# JimmyOS: 720p while a TV is connected.\n"
+        "\t# JimmyOS: 720p trial while a TV is connected, off by default.\n"
         "\tunset ZLYME_HDMI_720P\n"
-        "\tif [ ! -e /storage/.config/zlyme/jimmyos-tv-stock ] &&\n"
+        "\tif [ -e /storage/.config/zlyme/jimmyos-tv-720p ] &&\n"
         "\t\tcat /sys/class/drm/card*-HDMI-A-*/status 2>/dev/null | grep -qx connected; then\n"
         "\t\texport ZLYME_HDMI_720P=1\n"
         "\tfi\n"
@@ -111,7 +110,7 @@ def main():
     path.write_text(apply(path, UPDATER_EDITS), encoding="utf-8")
     path = root / SESSION
     path.write_text(apply(path, SESSION_EDITS), encoding="utf-8")
-    print("patch-root: DS governor floor, updater match rule and TV mode patched")
+    print("patch-root: DS governor floor, updater match rule and TV trial switch patched")
 
 
 if __name__ == "__main__":

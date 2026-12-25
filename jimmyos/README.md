@@ -26,5 +26,5 @@ release. Nothing here needs a firmware build.
 
 `scripts/jimmyos-patch-root.py` edits Zlyme scripts in place: the CPU
 governor (a higher floor for Nintendo DS), the updater's match rule, and
-`nextui-session` (720p output while a TV is connected).
+`nextui-session` (an optional 720p TV mode, off unless switched on).
 Its docstring has the details.
