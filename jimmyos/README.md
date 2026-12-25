@@ -34,7 +34,15 @@ release. Nothing here needs a firmware build.
 
 The repack downloads that blob from the same JeffyCN/mirrors commit as
 Zlyme's 64-bit one (checked by SHA-256) and puts it, with ARM's licence,
-in `/usr/lib/zlyme-armhf/mali/`.
+in `/usr/lib/zlyme-armhf/mali/`. What gets bind-mounted is
+`mali/libjimmyos-mali.so`, built by the repack from
+`jimmyos/armhf-mali/mali-gap.c`: it needs the unchanged blob as
+`libmali.so.1`, so every EGL, GLES and GBM symbol comes from the blob, and
+it makes readable the gap the loader leaves between the blob's code and
+data. The blob is laid out for 64K pages, the Flip's kernel uses 4K, and
+the blob's shader compiler reads into that gap: Hollow Knight and Shovel
+Knight crashed there. ROCKNIX fixes the same gap in its libmali hook;
+ARM's licence does not allow changing the blob itself.
 
 The repack also adds tools PortMaster ports expect the OS to have and
 Zlyme does not ship: `zip` and `rsync` (port patch scripts call them;

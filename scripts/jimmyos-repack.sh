@@ -136,6 +136,22 @@ SUMS
 sudo install -D -o 0 -g 0 -m 0755 "$work/libmali-armhf.so" "$mali_dir/libmali-bifrost-g52-g29p1.so"
 sudo install -D -o 0 -g 0 -m 0644 "$work/mali-eula.txt" "$mali_dir/END_USER_LICENCE_AGREEMENT.txt"
 rm -f "$work/libmali-armhf.so" "$work/mali-eula.txt"
+# The library jimmyos-armhf-gpu binds over the 32-bit EGL/GLES/GBM files
+# (jimmyos/armhf-mali/mali-gap.c). Linked against a stub with the blob's
+# SONAME, so it needs libmali.so.1, found through its RUNPATH.
+gap=$work/mali-gap
+mkdir -p "$gap"
+echo 'int jimmyos_mali_stub;' > "$gap/stub.c"
+arm-linux-gnueabihf-gcc -shared -fPIC -o "$gap/libmali.so.1" -Wl,-soname,libmali.so.1 "$gap/stub.c"
+arm-linux-gnueabihf-gcc -shared -fPIC -O2 -Wall -Werror -o "$gap/libjimmyos-mali.so" \
+	"$ROOT/jimmyos/armhf-mali/mali-gap.c" -Wl,--no-as-needed -L"$gap" -l:libmali.so.1 \
+	-Wl,-rpath,/usr/lib/zlyme-armhf/mali -Wl,--enable-new-dtags
+readelf -dW "$gap/libjimmyos-mali.so" > "$gap/dyn"
+grep -q 'NEEDED.*\[libmali\.so\.1\]' "$gap/dyn" && grep -q 'RUNPATH.*\[/usr/lib/zlyme-armhf/mali\]' "$gap/dyn" || {
+	echo "repack: libjimmyos-mali.so does not need libmali.so.1 through its RUNPATH" >&2; exit 1; }
+sudo install -D -o 0 -g 0 -m 0755 "$gap/libjimmyos-mali.so" "$mali_dir/libjimmyos-mali.so"
+sudo ln -sfn libmali-bifrost-g52-g29p1.so "$mali_dir/libmali.so.1"
+rm -rf "$gap"
 # Tools PortMaster ports expect from the OS (jimmyos/README.md): zip and
 # rsync for port patch scripts, and the 32-bit libpng16 that 32-bit ports
 # such as AM2R's gmloader link. Ubuntu 26.04 (resolute) release pocket,
@@ -232,6 +248,7 @@ unsquashfs -cat "$work/zlyme.new" usr/share/nextui/res/palettes/JimmyOS.txt > "$
 unsquashfs -cat "$work/zlyme.new" usr/sbin/gpudriver > "$chk/gpudriver"
 unsquashfs -cat "$work/zlyme.new" usr/lib/zlyme-armhf/mali/libmali-bifrost-g52-g29p1.so > "$chk/libmali-armhf"
 unsquashfs -lls "$work/zlyme.new" > "$chk/links"
+unsquashfs -cat "$work/zlyme.new" usr/sbin/jimmyos-armhf-gpu > "$chk/armhf-gpu"
 grep -q '^Compression zstd' "$chk/super" || { echo "repack: new squashfs is not zstd" >&2; exit 1; }
 [ "$(cat "$chk/github-repo")" = "$repo" ] || {
 	echo "repack: github-repo did not land in the new squashfs" >&2; exit 1; }
@@ -252,6 +269,12 @@ fi
 	echo "repack: 32-bit Mali blob did not land in the new squashfs" >&2; exit 1; }
 grep -q 'usr/lib/zlyme-armhf/mali/END_USER_LICENCE_AGREEMENT.txt$' "$chk/list" || {
 	echo "repack: the Mali licence did not land next to the 32-bit blob" >&2; exit 1; }
+grep -q 'usr/lib/zlyme-armhf/mali/libjimmyos-mali.so$' "$chk/list" || {
+	echo "repack: libjimmyos-mali.so did not land in the new squashfs" >&2; exit 1; }
+grep -q '/usr/lib/zlyme-armhf/mali/libmali.so.1 -> libmali-bifrost-g52-g29p1.so$' "$chk/links" || {
+	echo "repack: mali/libmali.so.1 does not point at the 32-bit blob" >&2; exit 1; }
+grep -q '^LIB=\$DIR/mali/libjimmyos-mali.so$' "$chk/armhf-gpu" || {
+	echo "repack: jimmyos-armhf-gpu does not bind libjimmyos-mali.so" >&2; exit 1; }
 grep -q 'usr/sbin/jimmyos-armhf-gpu$' "$chk/list" || {
 	echo "repack: jimmyos-armhf-gpu did not land in the new squashfs" >&2; exit 1; }
 # Each port tool is in the new root, either ours (same SHA-256 as the

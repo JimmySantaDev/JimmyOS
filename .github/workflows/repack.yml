@@ -74,7 +74,7 @@ jobs:
 
       - name: Install tools
         if: steps.up.outputs.skip != 'true'
-        run: sudo apt-get update -q && sudo apt-get install -y -q squashfs-tools mtools fdisk zopfli
+        run: sudo apt-get update -q && sudo apt-get install -y -q squashfs-tools mtools fdisk zopfli gcc-arm-linux-gnueabihf
 
       - name: Download upstream release
         if: steps.up.outputs.skip != 'true'
