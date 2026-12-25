@@ -1,0 +1,19 @@
+# Switch Pro Controller (hid-nintendo). Read before Zlyme's
+# 80-zlyme_external_gamepad.yaml. The name pattern leaves out its motion
+# sensor node, which ends in "IMU".
+version: 1
+kind: CompositeDevice
+name: External Switch Pro Controller
+matches: []
+maximum_sources: 1
+options:
+  auto_manage: false
+  persist: false
+source_devices:
+  - group: gamepad
+    capability_map_id: jimmyos_switch_pro
+    evdev:
+      name: "*Pro Controller"
+      vendor_id: "057e"
+target_devices:
+  - xb360

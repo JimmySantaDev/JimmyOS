@@ -22,12 +22,22 @@ Updates (usr/share/zlyme/github-release.py):
   Zlyme version matched, even when the system image differed. A JimmyOS
   change on the same Zlyme version is a different image, so when both
   image hashes are known and differ, it is now offered as an update.
+
+TV output (usr/sbin/nextui-session):
+  Zlyme has a 720p TV mode behind ZLYME_HDMI_720P=1, unset on a normal
+  boot. JimmyOS leaves it off, because RetroArch failed with it on an
+  October build and the fix has no recorded retest. To try it, put an
+  empty file named jimmyos-tv-720p in /storage/.config/zlyme. The mode is
+  then set each time the menu starts while a TV is connected, and cleared
+  otherwise. The menu restarts when the cable is plugged in or pulled, so
+  it follows. Deleting the file goes back to Zlyme's normal output.
 """
 import sys
 from pathlib import Path
 
 GOVERNORS = ("usr/sbin/zlyme-governor", "usr/share/nextui/bin/governor.sh")
 UPDATER = "usr/share/zlyme/github-release.py"
+SESSION = "usr/sbin/nextui-session"
 
 GOVERNOR_EDITS = (
     (
@@ -52,6 +62,19 @@ UPDATER_EDITS = (
         "    # Zlyme version is the same (a JimmyOS-only change).\n"
         "    if _HEX64.match(root) and _HEX64.match(have):\n"
         "        return \"different\"\n",
+    ),
+)
+
+SESSION_EDITS = (
+    (
+        "\t_hdmi_sh=${ZLYME_HDMI_SESSION:-/usr/share/zlyme/hdmi-session.sh}\n",
+        "\t# JimmyOS: 720p trial while a TV is connected, off by default.\n"
+        "\tunset ZLYME_HDMI_720P\n"
+        "\tif [ -e /storage/.config/zlyme/jimmyos-tv-720p ] &&\n"
+        "\t\tcat /sys/class/drm/card*-HDMI-A-*/status 2>/dev/null | grep -qx connected; then\n"
+        "\t\texport ZLYME_HDMI_720P=1\n"
+        "\tfi\n"
+        "\t_hdmi_sh=${ZLYME_HDMI_SESSION:-/usr/share/zlyme/hdmi-session.sh}\n",
     ),
 )
 
@@ -85,7 +108,9 @@ def main():
         path.write_text(apply(path, GOVERNOR_EDITS), encoding="utf-8")
     path = root / UPDATER
     path.write_text(apply(path, UPDATER_EDITS), encoding="utf-8")
-    print("patch-root: DS governor floor and updater match rule patched")
+    path = root / SESSION
+    path.write_text(apply(path, SESSION_EDITS), encoding="utf-8")
+    print("patch-root: DS governor floor, updater match rule and TV trial switch patched")
 
 
 if __name__ == "__main__":

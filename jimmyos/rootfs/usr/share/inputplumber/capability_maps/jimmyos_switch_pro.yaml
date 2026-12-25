@@ -1,0 +1,50 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ShadowBlip/InputPlumber/d951ef9df713a3ad3a88645a8c07b79ea5592274/rootfs/usr/share/inputplumber/schema/capability_map_v2.json
+# The Flip's own pad sends its right button (A) as Xbox A and its bottom
+# button (B) as Xbox B. Do the same for external pads, so each button does
+# what the Flip button in that place does. On a DualSense, Circle is A and
+# Cross is B, which is also Circle and Cross in PlayStation games.
+# ZL and ZR are plain buttons here. The virtual Xbox pad has only analog
+# triggers, so without this they would do nothing.
+version: 2
+kind: CapabilityMap
+name: JimmyOS Switch Pro Controller
+id: jimmyos_switch_pro
+mapping:
+  - name: Right face button
+    source_events:
+      - evdev:
+          event_type: KEY
+          event_code: BTN_EAST
+          value_type: button
+    target_event:
+      gamepad:
+        button: South
+  - name: Bottom face button
+    source_events:
+      - evdev:
+          event_type: KEY
+          event_code: BTN_SOUTH
+          value_type: button
+    target_event:
+      gamepad:
+        button: East
+  - name: ZL
+    source_events:
+      - evdev:
+          event_type: KEY
+          event_code: BTN_TL2
+          value_type: trigger
+    target_event:
+      gamepad:
+        trigger:
+          name: LeftTrigger
+  - name: ZR
+    source_events:
+      - evdev:
+          event_type: KEY
+          event_code: BTN_TR2
+          value_type: trigger
+    target_event:
+      gamepad:
+        trigger:
+          name: RightTrigger
