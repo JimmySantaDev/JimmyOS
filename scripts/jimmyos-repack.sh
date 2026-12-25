@@ -147,11 +147,9 @@ unsquashfs -cat "$work/zlyme.new" usr/sbin/nextui-session | grep -q '^\[ -x /usr
 	echo "repack: session hook did not land in the new squashfs" >&2; exit 1; }
 unsquashfs -cat "$work/zlyme.new" usr/share/nextui/res/palettes/JimmyOS.txt | grep -q '^name=JimmyOS$' || {
 	echo "repack: JimmyOS palette did not land in the new squashfs" >&2; exit 1; }
-# No grep -q on the full listing: it quits early and pipefail then sees
-# unsquashfs die of SIGPIPE.
-unsquashfs -l "$work/zlyme.new" | grep 'paks/Tools/PortMaster.pak/launch.sh' >/dev/null || {
+unsquashfs -l "$work/zlyme.new" | grep -q 'paks/Tools/PortMaster.pak/launch.sh' || {
 	echo "repack: PortMaster Tool is missing from the new squashfs" >&2; exit 1; }
-unsquashfs -l "$work/zlyme.new" | grep -E 'paks/Emus/PORTMASTER\.pak|artbook/system/\(PORTMASTER\)' >/dev/null && {
+unsquashfs -l "$work/zlyme.new" | grep -qE 'paks/Emus/PORTMASTER\.pak|artbook/system/\(PORTMASTER\)' && {
 	echo "repack: an old PORTMASTER entry is in the new squashfs" >&2; exit 1; }
 unsquashfs -cat "$work/zlyme.new" "${pad#"$work/root/"}" | cmp -s - "$ROOT/jimmyos/driver/miyoo-flip-gamepad.ko" || {
 	echo "repack: gamepad driver did not land in the new squashfs" >&2; exit 1; }
